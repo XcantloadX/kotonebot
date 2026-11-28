@@ -80,7 +80,6 @@ nav:
           - protocol: api/client-protocol.md
           - scaler: api/client-scaler.md
           - registration: api/client-registration.md
-          - fast_screenshot: api/client-fast_screenshot.md
           - host:
               - protocol: api/client-host-protocol.md
               - adb_common: api/client-host-adb_common.md
