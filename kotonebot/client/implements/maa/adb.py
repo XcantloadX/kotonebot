@@ -1,4 +1,4 @@
-"""基于 Maa AdbController 的 Android 设备适配实现。"""
+"""基于 Maa AdbController 的 Android 设备实现。"""
 
 import logging
 from enum import IntEnum
@@ -7,15 +7,33 @@ from typing import TYPE_CHECKING, Literal
 from cv2.typing import MatLike
 from typing_extensions import override
 
-from ..protocol import AndroidCommandable, KeyboardDriver, Screenshotable, TouchDriver
+from maa.controller import AdbController
+
+from ...protocol import (
+    AndroidCommandable,
+    KeyboardDriver,
+    Lifecycle,
+    MultiTouchable,
+    Screenshotable,
+    SimpleInputDriver,
+    Touchable,
+    TouchDriver,
+)
+from ._library import ensure_maa_library
+from ._selection import capture_maa_logs, report_adb_selection
+from .errors import MaaJobFailedError
+from .presets import AdbMasks
+from .resolve import resolve_adb
 from .sync import MaaSyncController
 
 if TYPE_CHECKING:
     from adbutils._device import AdbDevice as AdbUtilsDevice
 
+    from ...host.adb_common import AdbTarget
+
 logger = logging.getLogger(__name__)
 
-_DEFAULT_SWIPE_DURATION_MS: int = 500
+_DEFAULT_SWIPE_DURATION_MS = 500
 """swipe 未指定时长时使用的默认持续时间，单位毫秒。"""
 
 
@@ -63,33 +81,39 @@ def _resolve_android_key(key: str) -> int:
         raise ValueError(f'Unsupported Android key name: {key!r}. Supported names: {valid}.') from e
 
 
-class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommandable):
+class MaaAdbImpl(
+    MultiTouchable,
+    Screenshotable,
+    Touchable,
+    TouchDriver,
+    SimpleInputDriver,
+    KeyboardDriver,
+    AndroidCommandable,
+    Lifecycle,
+):
     """基于 Maa AdbController 的 Android 实现。
 
-    截图、触控、键盘与 ADB 命令均经由 :class:`MaaSyncController`
-    转发给 Maa；``display_id`` 必须为 None，因为 Maa 无法处理多屏。
+    截图、触控、键盘与 ADB 命令均经由 :class:`MaaSyncController` 转发给 Maa。
+    Maa 无法处理多屏，``display_id`` 必须为 ``None``。
 
-    :param sync: Maa 同步控制器。
-    :param adb_connection: adbutils 连接，用于 ``install_apk``，不允许为 None。
-    :param display_id: 必须为 None，非 None 直接抛错。
+    :param target: ADB 连接目标，用于从 Maa Toolkit 解析控制器参数。
+    :param adb_connection: adbutils 连接，仅用于 ``install_apk``。
+    :param masks: 截图与输入掩码。为 ``None`` 时使用 Toolkit 发现的最优掩码。
+    :param display_id: 必须为 ``None``，非 ``None`` 直接抛错。
     """
 
     max_contacts: int = 10
-    """Maa ADB 多点触控上限。Maa 侧 post_touch_down(x, y, contact) 原生接受触点编号，
-    实际生效取决于 Maa 内核协商到的输入法（Minitouch/MaaTouch 支持多点，
-    AdbInput 仅单点）。超出上限直接抛错，不静默截断。"""
-
-    MAX_CONTACTS: int = 10
-    """触点编号合法上界（contact_id/pointer_id 必须小于此值）。"""
+    """多点触控上限。实际生效取决于 Maa 协商到的输入法：
+    Minitouch/MaaTouch 支持多点，AdbShell 仅单点。超出上限直接抛错，不静默截断。"""
 
     def __init__(
         self,
-        sync: MaaSyncController,
+        target: 'AdbTarget',
         adb_connection: 'AdbUtilsDevice',
+        *,
+        masks: AdbMasks | None = None,
         display_id: int | None = None,
     ) -> None:
-        if sync is None:
-            raise ValueError('sync must not be None.')
         if adb_connection is None:
             raise ValueError('adb_connection must not be None.')
         if display_id is not None:
@@ -97,15 +121,94 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
                 f'Maa AdbController does not support multiple displays (display_id={display_id}), '
                 'use the default single display (display_id=None).'
             )
-        self._sync: MaaSyncController = sync
+        self._target: 'AdbTarget' = target
         self.adb_connection: 'AdbUtilsDevice' = adb_connection
         """adbutils 连接。"""
+        self._masks: AdbMasks | None = masks
+        self._sync: MaaSyncController | None = None
+        self._address: str = ''
+
+    @property
+    def address(self) -> str:
+        """当前连接的设备地址，未启动时为空字符串。"""
+        return self._address
+
+    def _require_sync(self) -> MaaSyncController:
+        """返回已连接的同步控制器。
+
+        :returns: 同步控制器。
+        :raises MaaJobFailedError: 生命周期尚未启动时抛出。
+        """
+        if self._sync is None:
+            raise MaaJobFailedError('lifecycle_not_started', self._address)
+        return self._sync
+
+    @override
+    def start(self) -> None:
+        """初始化 Maa 控制器并连接设备。
+
+        幂等：已启动时直接返回。
+
+        :raises MaaJobFailedError: 控制器构造或连接失败时抛出。
+        """
+        if self._sync is not None:
+            return
+        ensure_maa_library()
+        params = resolve_adb(self._target)
+        screencap_methods = params.screencap_methods
+        input_methods = params.input_methods
+        if self._masks is not None:
+            if self._masks.screencap_methods is not None:
+                screencap_methods = self._masks.screencap_methods
+            if self._masks.input_methods is not None:
+                input_methods = self._masks.input_methods
+        self._address = params.address
+        logger.debug(
+            'Creating Maa AdbController: address=%s adb_path=%s masks_provided=%s.',
+            params.address, params.adb_path, self._masks is not None,
+        )
+        try:
+            controller = AdbController(
+                adb_path=params.adb_path,
+                address=params.address,
+                screencap_methods=screencap_methods,
+                input_methods=input_methods,
+                config=params.config.model_dump(),
+            )
+        except RuntimeError as e:
+            raise MaaJobFailedError('create_adb_controller', params.address) from e
+        # 关闭 Maa 侧截图缩放，坐标换算只保留 scaler.py 一处，避免双重 resize。
+        if not controller.set_screenshot_use_raw_size(True):
+            raise MaaJobFailedError('set_screenshot_use_raw_size', params.address)
+        sync = MaaSyncController(controller, address=params.address)
+        with capture_maa_logs() as capture:
+            sync.connect()
+        report_adb_selection(capture.text(), address=params.address, input_methods=input_methods)
+        self._sync = sync
+
+    @override
+    def stop(self) -> None:
+        """将控制器置为非活跃状态。
+
+        释放后可再次 :meth:`start` 重建连接，设备层的重连重试依赖此语义。
+        未启动时为空操作。
+        """
+        if self._sync is None:
+            return
+        self._sync.inactive()
+        self._sync = None
 
     @property
     @override
     def screen_size(self) -> tuple[int, int]:
-        """实时截图的宽高，格式为 ``(width, height)``，每次调用都重新截图查询。"""
-        frame = self._sync.screencap()
+        """实时截图的宽高，格式为 ``(width, height)``。
+
+        每次调用都重新截图查询，Maa 未提供独立的尺寸查询接口。
+
+        :returns: 截图的宽高。
+        :raises ValueError: 截图为空或尺寸非法时抛出。
+        """
+        frame = self._require_sync().screencap()
         height, width = int(frame.shape[0]), int(frame.shape[1])
         if width <= 0 or height <= 0:
             raise ValueError(f'Invalid Maa frame size: width={width} height={height}.')
@@ -129,18 +232,18 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
 
         :returns: BGR 格式的截图数据。
         """
-        return self._sync.screencap()
+        return self._require_sync().screencap()
 
     @staticmethod
     def _validate_contact(contact_id: int) -> None:
         """校验触点编号，越界直接失败。
 
         :param contact_id: 触点编号。
-        :raises ValueError: 编号越界时。
+        :raises ValueError: 编号越界时抛出。
         """
-        if contact_id < 0 or contact_id >= MaaAdbAdapter.MAX_CONTACTS:
+        if contact_id < 0 or contact_id >= MaaAdbImpl.max_contacts:
             raise ValueError(
-                f'contact_id 越界：要求 0 <= id < {MaaAdbAdapter.MAX_CONTACTS}，实际 {contact_id}。'
+                f'contact_id 越界：要求 0 <= id < {MaaAdbImpl.max_contacts}，实际 {contact_id}。'
             )
 
     @override
@@ -152,7 +255,7 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
         :param contact_id: 触点编号。
         """
         self._validate_contact(contact_id)
-        self._sync.touch_down(x, y, contact_id)
+        self._require_sync().touch_down(x, y, contact_id)
 
     @override
     def touch_move(self, x: int, y: int, contact_id: int = 0) -> None:
@@ -163,65 +266,66 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
         :param contact_id: 触点编号。
         """
         self._validate_contact(contact_id)
-        self._sync.touch_move(x, y, contact_id)
+        self._require_sync().touch_move(x, y, contact_id)
 
     @override
     def touch_up(self, x: int, y: int, contact_id: int = 0) -> None:
         """抬起触点。
 
-        Maa 抬起操作仅按触点编号生效，坐标参数会被忽略（协议要求保留）。
+        Maa 的抬起操作仅按触点编号生效，坐标参数会被忽略。
 
         :param x: 横坐标（会被忽略）。
         :param y: 纵坐标（会被忽略）。
         :param contact_id: 触点编号。
         """
         self._validate_contact(contact_id)
-        self._sync.touch_up(contact_id)
+        self._require_sync().touch_up(contact_id)
 
+    @override
     def multi_touch_down(self, x: int, y: int, pointer_id: int) -> None:
         """以指定的 pointer_id 按下坐标 (x, y)。
 
-        与 nemu_ipc/scrcpy 的多点语义对齐：pointer_id 从 0 起编号，
-        直接映射为 Maa 触点编号。
+        Maa 的触点编号与其余实现的 pointer_id 语义一致，均从 0 起编号，直接透传。
 
         :param x: 横坐标。
         :param y: 纵坐标。
         :param pointer_id: 指针编号。
         """
         self._validate_contact(pointer_id)
-        self._sync.touch_down(x, y, pointer_id)
+        self._require_sync().touch_down(x, y, pointer_id)
 
+    @override
     def multi_touch_up(self, x: int, y: int, pointer_id: int) -> None:
         """抬起指定 pointer_id 的触摸点。
 
-        :param x: 横坐标（Maa 抬起时忽略）。
-        :param y: 纵坐标（Maa 抬起时忽略）。
+        :param x: 横坐标（会被忽略）。
+        :param y: 纵坐标（会被忽略）。
         :param pointer_id: 指针编号。
         """
         self._validate_contact(pointer_id)
-        self._sync.touch_up(pointer_id)
+        self._require_sync().touch_up(pointer_id)
 
+    @override
     def click(self, x: int, y: int) -> None:
         """在指定坐标执行点击。
 
         :param x: 横坐标。
         :param y: 纵坐标。
         """
-        self._sync.click(x, y)
+        self._require_sync().click(x, y)
 
-    def swipe(
-        self, x1: int, y1: int, x2: int, y2: int, duration: float | None = None
-    ) -> None:
+    @override
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: float | None = None) -> None:
         """从起点滑动到终点。
 
         :param x1: 起点横坐标。
         :param y1: 起点纵坐标。
         :param x2: 终点横坐标。
         :param y2: 终点纵坐标。
-        :param duration: 滑动时长，单位秒；为 None 时使用默认时长。
+        :param duration: 滑动时长，单位秒；为 ``None`` 时使用默认时长。
         """
         duration_ms = _DEFAULT_SWIPE_DURATION_MS if duration is None else int(duration * 1000)
-        self._sync.swipe(x1, y1, x2, y2, duration_ms)
+        self._require_sync().swipe(x1, y1, x2, y2, duration_ms)
 
     @override
     def key_down(self, key: str) -> None:
@@ -229,7 +333,7 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
 
         :param key: 按键名称，见 :class:`AndroidKeycode`。
         """
-        self._sync.key_down(_resolve_android_key(key))
+        self._require_sync().key_down(_resolve_android_key(key))
 
     @override
     def key_up(self, key: str) -> None:
@@ -237,7 +341,7 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
 
         :param key: 按键名称，见 :class:`AndroidKeycode`。
         """
-        self._sync.key_up(_resolve_android_key(key))
+        self._require_sync().key_up(_resolve_android_key(key))
 
     @override
     def type_text(self, text: str) -> None:
@@ -245,7 +349,7 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
 
         :param text: 待输入的文本。
         """
-        self._sync.input_text(text)
+        self._require_sync().input_text(text)
 
     @override
     def launch_app(self, package_name: str) -> None:
@@ -253,27 +357,25 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
 
         :param package_name: 应用包名。
         """
-        self._sync.start_app(package_name)
+        self._require_sync().start_app(package_name)
 
     @override
     def current_package(self) -> str | None:
         """获取前台 APP 的包名。
 
-        经 ``sync.shell`` 执行 dumpsys 查询并沿用老 AdbImpl 的解析规则，
-        查不到时返回 None。
+        经 ``shell`` 执行 dumpsys 查询，查不到时返回 ``None``。
 
-        :returns: 前台包名，查不到时返回 None。
+        :returns: 前台包名，查不到时返回 ``None``。
         """
         # https://blog.csdn.net/guangdeshishe/article/details/117154406
-        result_text = self._sync.shell('dumpsys activity top | grep ACTIVITY | tail -n 1')
+        result_text = self._require_sync().shell('dumpsys activity top | grep ACTIVITY | tail -n 1')
         logger.debug('adb returned: %s', result_text)
         result_text = result_text.strip()
         if result_text == '':
             logger.error('No current package found')
             return None
         _, activity, *_ = result_text.split(' ')
-        package = activity.split('/')[0]
-        return package
+        return activity.split('/')[0]
 
     @override
     def adb_shell(self, cmd: str) -> str:
@@ -282,13 +384,13 @@ class MaaAdbAdapter(Screenshotable, TouchDriver, KeyboardDriver, AndroidCommanda
         :param cmd: shell 命令。
         :returns: shell 命令输出。
         """
-        return self._sync.shell(cmd)
+        return self._require_sync().shell(cmd)
 
     @override
     def install_apk(self, path: str) -> None:
         """安装 APK 文件。
 
-        沿用老 AdbImpl 的实现，经 adbutils 连接安装。
+        经 adbutils 连接安装，Maa 未提供对应的安装接口。
 
         :param path: APK 文件路径。
         """

@@ -1,7 +1,10 @@
 from abc import ABC
 from dataclasses import dataclass
-from typing import Any, Literal, TypeAlias, TypeGuard, get_args
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypeGuard, get_args
 from typing_extensions import assert_never
+
+if TYPE_CHECKING:
+    from kotonebot.client.implements import AdbMasks
 
 try:
     from adbutils import adb
@@ -15,7 +18,7 @@ from kotonebot.errors import DeviceConnectRefusedError
 from .protocol import AdbHostConfig, Device
 
 logger = logging.getLogger(__name__)
-AdbRecipes = Literal['adb', 'uiautomator2', 'scrcpy', 'maa_adb']
+AdbRecipes = Literal['maa_adb', 'scrcpy']
 
 def is_adb_recipe(recipe: Any) -> TypeGuard[AdbRecipes]:
     return recipe in get_args(AdbRecipes)
@@ -37,6 +40,29 @@ class AdbTargetUsb:
 
 
 AdbTarget: TypeAlias = AdbTargetTcpip | AdbTargetUsb
+
+
+def _adb_masks_from_config(config: AdbHostConfig) -> 'AdbMasks | None':
+    """从主机配置中提取 Maa ADB 掩码。
+
+    仅 :class:`MaaAdbHostConfig` 允许指定掩码；其余配置返回 ``None``，
+    表示交由 Maa Toolkit 发现的取值决定。
+
+    :param config: ADB 主机配置。
+    :returns: 掩码组合；无掩码配置时返回 ``None``。
+    """
+    from .protocol import MaaAdbHostConfig
+
+    if not isinstance(config, MaaAdbHostConfig):
+        return None
+    if config.screencap_methods is None and config.input_methods is None:
+        return None
+    from kotonebot.client.implements import AdbMasks
+
+    return AdbMasks(
+        screencap_methods=None if config.screencap_methods is None else int(config.screencap_methods),
+        input_methods=None if config.input_methods is None else int(config.input_methods),
+    )
 
 @device_operation
 def connect_adb(
@@ -112,34 +138,19 @@ class CommonAdbCreateDeviceMixin(ABC):
         :param connect: 创建设备实例前，是否连接 ADB（执行 adb connect）。
         :param disconnect: 创建设备实例前，是否先断开已有 ADB 连接（执行 adb disconnect）。
         """
-        if recipe == 'maa_adb':
-            from kotonebot.client.maa_backend.factory import create_maa_adb
-            from .protocol import MaaAdbHostConfig
-            target = self._adb_target(config.timeout, connect=connect, disconnect=disconnect)
-            connection = connect_adb(target)
-            if isinstance(config, MaaAdbHostConfig):
-                return create_maa_adb(
-                    target,
-                    connection,
-                    screencap_methods=config.screencap_methods,
-                    input_methods=config.input_methods,
-                )
-            return create_maa_adb(target, connection)
         target = self._adb_target(config.timeout, connect=connect, disconnect=disconnect)
         connection = connect_adb(target)
         d = AndroidDevice(connection)
         match recipe:
-            case 'adb':
-                from kotonebot.client.implements.adb import AdbImpl
-                impl = AdbImpl(connection, display_id=config.display_id)
-                d.setup(screenshot=impl, touch=impl, commands=impl)
-            case 'uiautomator2':
-                from kotonebot.client.implements.uiautomator2 import UiAutomator2Impl
-                from kotonebot.client.implements.adb import AdbImpl
-                impl = UiAutomator2Impl(connection)
-                d.setup(screenshot=impl, touch=impl, commands=AdbImpl(connection, display_id=config.display_id))
+            case 'maa_adb':
+                from kotonebot.client.implements import MaaAdbImpl
+                d.setup(components=[MaaAdbImpl(
+                    target, connection,
+                    masks=_adb_masks_from_config(config),
+                    display_id=config.display_id,
+                )])
             case 'scrcpy':
-                from kotonebot.client.implements.scrcpy import ScrcpyConfig, ScrcpyImpl
+                from kotonebot.client.implements import ScrcpyConfig, ScrcpyImpl
 
                 if not isinstance(config, ScrcpyConfig):
                     raise ValueError(f"Expected ScrcpyConfig for 'scrcpy' recipe, got {type(config)}")
@@ -151,5 +162,5 @@ class CommonAdbCreateDeviceMixin(ABC):
                     commands=impl,
                 )
             case _:
-                assert_never(f'Unsupported ADB recipe: {recipe}')
+                assert_never(recipe)
         return d

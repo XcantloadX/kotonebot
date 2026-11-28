@@ -115,24 +115,15 @@ class TestImportAll(unittest.TestCase):
 
             import kotonebot.client.implements
             # Test exports from kotonebot.client.implements
-            self.assertTrue(hasattr(kotonebot.client.implements, 'WindowsImpl'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'WindowsImplConfig'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'NemuIpcImpl'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'NemuIpcImplConfig'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'ExternalRendererIpc'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'AdbImpl'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'AdbImplConfig'))
+            self.assertTrue(hasattr(kotonebot.client.implements, 'MaaAdbImpl'))
+            self.assertTrue(hasattr(kotonebot.client.implements, 'MaaWin32Impl'))
+            self.assertTrue(hasattr(kotonebot.client.implements, 'MaaMacOSImpl'))
+            self.assertTrue(hasattr(kotonebot.client.implements, 'AdbMasks'))
+            self.assertTrue(hasattr(kotonebot.client.implements, 'Win32Masks'))
             self.assertTrue(hasattr(kotonebot.client.implements, 'ScrcpyImpl'))
             self.assertTrue(hasattr(kotonebot.client.implements, 'ScrcpyConfig'))
             self.assertTrue(hasattr(kotonebot.client.implements, 'VirtualDisplayConfig'))
             self.assertTrue(hasattr(kotonebot.client.implements, 'ScrcpySession'))
-            self.assertTrue(hasattr(kotonebot.client.implements, 'UiAutomator2Impl'))
-
-            import kotonebot.client.implements.nemu_ipc
-            # Test exports from kotonebot.client.implements.nemu_ipc
-            self.assertTrue(hasattr(kotonebot.client.implements.nemu_ipc, 'ExternalRendererIpc'))
-            self.assertTrue(hasattr(kotonebot.client.implements.nemu_ipc, 'NemuIpcImpl'))
-            self.assertTrue(hasattr(kotonebot.client.implements.nemu_ipc, 'NemuIpcImplConfig'))
 
             import kotonebot.config
             import kotonebot.config.config
@@ -184,8 +175,7 @@ class TestImportAll(unittest.TestCase):
             'adbutils._device',
             'adbutils.errors',
             'kotonebot.client.host.adb_common',
-            'kotonebot.client.implements.windows',
-            'kotonebot.client.implements.uiautomator2',
+            'kotonebot.client.implements.maa',
         ]:
             if mod_name in sys.modules:
                 saved_modules[mod_name] = sys.modules[mod_name]
@@ -196,10 +186,6 @@ class TestImportAll(unittest.TestCase):
             with patch.dict('sys.modules', {'adbutils': None, 'adbutils._device': None, 'adbutils.errors': None}):
                 with self.assertRaises(ImportError):
                     importlib.import_module('kotonebot.client.host.adb_common')
-
-            with patch.dict('sys.modules', {'uiautomator2': None}):
-                with self.assertRaises(ImportError):
-                    importlib.import_module('kotonebot.client.implements.uiautomator2')
         finally:
             sys.modules.update(saved_modules)
 
@@ -243,8 +229,7 @@ class TestImportAll(unittest.TestCase):
                     'ahk': MagicMock(),
                 }):
                     importlib.import_module('kotonebot.interop.win.task_dialog')
-                    importlib.import_module('kotonebot.client.implements.windows')
-                    importlib.import_module('kotonebot.client.implements.nemu_ipc')
+                    importlib.import_module('kotonebot.client.implements.maa')
                     importlib.import_module('kotonebot.client.implements.scrcpy')
         finally:
             sys.modules.update(saved_modules)

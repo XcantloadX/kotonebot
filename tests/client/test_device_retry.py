@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import patch
 
 from kotonebot.client.device import AndroidDevice, Device
-from kotonebot.client.implements.nemu_ipc.nemu_ipc import NemuIpcError
+from kotonebot.client.implements.maa.errors import MaaJobFailedError
 from kotonebot.config.config import DeviceRetryConfig, conf
 from kotonebot.errors import DeviceConnectRefusedError, DeviceNotReadyError
 from kotonebot.primitives import Size
@@ -60,13 +60,13 @@ class _FlakyCommands:
         return "com.example.game"
 
 
-class _NemuFailingScreenshot(_FlakyScreenshot):
-    """模拟 MuMu IPC 截图失败，前两次抛裸 NemuIpcError。"""
+class _MaaFailingScreenshot(_FlakyScreenshot):
+    """模拟 Maa 截图任务失败，前两次抛 Maa 任务异常。"""
 
     def screenshot(self) -> Any:
         self.calls += 1
         if self.calls <= self.failures:
-            raise NemuIpcError("nemu_capture_display screenshot failed, error code=1")
+            raise MaaJobFailedError("screencap", "127.0.0.1:5555")
         return self.sentinel
 
 
@@ -123,8 +123,8 @@ class TestReadRetry(unittest.TestCase):
         self.assertEqual(mock_start.call_count, 2)
         self.assertEqual(mock_sleep.call_count, 2)
 
-    def test_nemu_ipc_error_retried_after_translation(self) -> None:
-        fake = _NemuFailingScreenshot(failures=2)
+    def test_maa_job_failed_retried(self) -> None:
+        fake = _MaaFailingScreenshot(failures=2)
         device = self._make_device(fake)
         with (
             patch.object(device, "stop") as mock_stop,

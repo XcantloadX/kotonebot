@@ -10,7 +10,7 @@ from ctypes import wintypes
 
 logger = logging.getLogger(__name__)
 
-NATIVE_LOGGER_NAME = 'kotonebot.client.maa_backend.native'
+NATIVE_LOGGER_NAME = 'kotonebot.client.implements.maa.native'
 """转发 Maa 原生输出的目标 logger 名称。"""
 
 native_logger = logging.getLogger(NATIVE_LOGGER_NAME)

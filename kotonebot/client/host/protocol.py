@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from kotonebot import logging
 from kotonebot.client import Device, DeviceImpl
 from kotonebot.interop.window import WindowQuery
-from kotonebot.interop.win._mouse import AnimationParams
 
 if TYPE_CHECKING:
     from maa.define import (
@@ -44,29 +43,60 @@ class MaaAdbHostConfig(AdbHostConfig):
 class WindowsHostConfig:
     """由外部为 Windows 实现提供配置。"""
     window_query: WindowQuery
-    ahk_exe_path: str
 
 @dataclass
-class WindowsNativeHostConfig:
-    """由外部为基于原生 API（无 AHK 依赖）的 Windows 实现提供配置。"""
-    window_query: WindowQuery
-    avoid_border_click: bool = True
-    """点击坐标为 (0, *) 或 (*, 0) 时，是否自动偏移以避免点到窗口边框。默认开启。"""
-    click_animation: AnimationParams | None = None
-    """点击前移动鼠标到目标位置时使用的动画参数。为 None 表示瞬间跳转，不做动画。"""
-    swipe_animation: AnimationParams | None = None
-    """swipe（拖拽）操作默认使用的动画参数。"""
+class MaaWin32HostConfig(WindowsHostConfig):
+    """由外部为 Maa Win32 后端提供的配置。
 
-@dataclass
-class MaaWin32HostConfig:
-    """由外部为 Maa Win32 后端提供的配置。"""
-    window_query: WindowQuery
+    Maa 的 Win32 截图与输入方式没有通用最优解，必须由调用方选择。
+    常见的「前台挂机」与「后台挂机」场景可用 :meth:`foreground` 与
+    :meth:`background` 直接构造。
+    """
     screencap_method: 'MaaWin32ScreencapMethodEnum | int | None' = None
     """Maa Win32 截图方式（单掩码，可按位或），为 None 时使用 Maa 默认（后台截图掩码）。"""
     mouse_method: 'MaaWin32InputMethodEnum | int | None' = None
     """Maa Win32 鼠标输入方式（单选其一），为 None 时使用 Maa 默认（抢占式前台输入）。"""
     keyboard_method: 'MaaWin32InputMethodEnum | int | None' = None
     """Maa Win32 键盘输入方式（单选其一），为 None 时使用 Maa 默认（抢占式前台输入）。"""
+
+    @classmethod
+    def foreground(cls, window_query: WindowQuery) -> 'MaaWin32HostConfig':
+        """构造前台挂机配置。
+
+        截图优先走 GDI 与 DXGI 桌面复制，输入为抢占式前台输入。窗口必须保持可见。
+
+        :param window_query: 目标窗口查询条件。
+        :returns: 前台场景的 Win32 配置。
+        """
+        from kotonebot.client.implements import WIN32_FOREGROUND
+
+        masks = WIN32_FOREGROUND
+        return cls(
+            window_query=window_query,
+            screencap_method=masks.screencap_method,
+            mouse_method=masks.mouse_method,
+            keyboard_method=masks.keyboard_method,
+        )
+
+    @classmethod
+    def background(cls, window_query: WindowQuery) -> 'MaaWin32HostConfig':
+        """构造后台挂机配置。
+
+        截图走 FramePool 与 PrintWindow，窗口可被遮挡或伪最小化；输入以窗口消息投递，
+        不抢占鼠标键盘。
+
+        :param window_query: 目标窗口查询条件。
+        :returns: 后台场景的 Win32 配置。
+        """
+        from kotonebot.client.implements import WIN32_BACKGROUND
+
+        masks = WIN32_BACKGROUND
+        return cls(
+            window_query=window_query,
+            screencap_method=masks.screencap_method,
+            mouse_method=masks.mouse_method,
+            keyboard_method=masks.keyboard_method,
+        )
 
 # --- 使用泛型改造 Instance 协议 ---
 T_HostConfig = TypeVar("T_HostConfig")

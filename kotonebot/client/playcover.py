@@ -38,8 +38,7 @@ from typing import Any
 from kotonebot import logging
 from kotonebot.client.device import Device, MacOSDevice
 from kotonebot.client.native_app import NativeApp, NativeAppManager
-from kotonebot.interop.window import MacOSNativeQuery, WindowQuery, WindowSession
-from kotonebot.interop.window.macos import MacOSWindow
+from kotonebot.interop.window import MacOSNativeQuery, WindowQuery
 from kotonebot.util import Countdown, Interval
 
 logger = logging.getLogger(__name__)
@@ -236,17 +235,15 @@ class PlaycoverApp(NativeApp):
     def create_device(self) -> Device:
         """创建并返回连接到此应用的 :class:`~kotonebot.client.device.Device`。
 
-        使用 :mod:`~kotonebot.client.implements.macos` 实现截图（Quartz）
-        和触控输入（CGEvent）。
+        PlayCover 应用以标准 macOS 窗口运行，因此与原生 macOS 应用共用
+        :class:`~kotonebot.client.implements.maa.MaaMacOSImpl`。
 
         :return: 配置好截图与触控实现的 :class:`MacOSDevice` 实例。
-        :raises RuntimeError: 若无法初始化 macOS 实现时抛出。
         """
-        from kotonebot.client.implements.macos import QuartzImpl
+        from kotonebot.client.implements import MaaMacOSImpl
 
         device = MacOSDevice()
-        impl = QuartzImpl(device=device, window_query=self._window_query)
-        device.setup(screenshot=impl, touch=impl)
+        device.setup(components=[MaaMacOSImpl(self._window_query)])
         return device
 
     def __repr__(self) -> str:

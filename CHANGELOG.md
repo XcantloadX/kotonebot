@@ -1,4 +1,8 @@
 # 更新日志
+## v0.22.0
+Library：
+1. [feat] **BREAKING** 移除了 kotonebot 的自有截图和控制实现，全面切换到 MaaFw。
+
 ## v0.21.0
 Library：
 1. [feat] 引入 MaaFramework 后端实现。后续将逐渐迁移后端实现到 MaaFw，废弃自有实现。

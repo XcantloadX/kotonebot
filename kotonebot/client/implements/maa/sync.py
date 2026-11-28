@@ -21,7 +21,7 @@ class MaaSyncController:
 
     Maa 的 ``post_*`` 接口均为异步，返回 ``Job`` 句柄；
     本类对每个操作执行 ``post_*().wait()`` 并在失败时抛出
-    :class:`~kotonebot.client.maa_backend.errors.MaaJobFailedError`。
+    :class:`~kotonebot.client.implements.maa.errors.MaaJobFailedError`。
 
     :param controller: 已构造的 Maa 控制器实例。
     :param address: 目标设备地址，仅用于异常信息与日志。
@@ -57,6 +57,20 @@ class MaaSyncController:
         if not job.succeeded:
             raise MaaJobFailedError('connect', self._address)
         logger.debug('Maa controller connected (address=%s).', self._address)
+
+    def inactive(self) -> None:
+        """将控制器置为非活跃状态。
+
+        供实现类的 ``stop()`` 使用，释放控制器持有的设备侧资源；
+        之后可再次 :meth:`connect` 建立新连接，实现设备重连重试。
+
+        :raises MaaJobFailedError: 置为非活跃失败时抛出。
+        """
+        job = self._controller.post_inactive()
+        job.wait()
+        if not job.succeeded:
+            raise MaaJobFailedError('inactive', self._address)
+        logger.debug('Maa controller inactive (address=%s).', self._address)
 
     def screencap(self) -> MatLike:
         """截取一帧屏幕并同步返回。

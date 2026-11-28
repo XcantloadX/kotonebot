@@ -78,20 +78,22 @@ def resolve_adb(target: 'AdbTarget') -> AdbConnectionParams:
     raise MaaDeviceNotFoundError(address)
 
 
-def resolve_hwnd(query: WindowQuery) -> int:
-    """解析窗口查询条件为 Win32 窗口句柄。
+def resolve_window_id(query: WindowQuery) -> int:
+    """解析窗口查询条件为平台原生窗口标识。
+
+    Windows 下为 HWND，macOS 下为 CGWindowNumber，两者均为整数。
 
     :param query: 窗口查询条件。
-    :returns: 匹配窗口的句柄。
-    :raises TypeError: 查到的窗口标识不是整数句柄时抛出。
+    :returns: 匹配窗口的原生标识。
+    :raises TypeError: 查到的窗口标识不是整数时抛出。
     :raises WindowNotFoundError: 未找到匹配窗口时抛出。
     """
     window = WindowManager.default().find_one(query)
     raw_id = window.id
     if isinstance(raw_id, bool) or not isinstance(raw_id, int):
         raise TypeError(
-            'Win32 window id must be an integer hwnd, '
+            'Window id must be an integer, '
             f'got {type(raw_id).__name__}: {raw_id!r}.'
         )
-    logger.debug('Resolved window query %s to hwnd=%d.', query, raw_id)
+    logger.debug('Resolved window query %s to window_id=%d.', query, raw_id)
     return raw_id

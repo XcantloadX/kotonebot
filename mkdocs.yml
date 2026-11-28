@@ -90,12 +90,11 @@ nav:
               - physical_android_host: api/client-host-physical_android_host.md
               - windows_common: api/client-host-windows_common.md
           - implements:
-              - adb: api/client-implements-adb.md
-              - uiautomator2: api/client-implements-uiautomator2.md
-              - nemu_ipc:
-                  - nemu_ipc: api/client-implements-nemu_ipc-nemu_ipc.md
-              - windows:
-                  - windows: api/client-implements-windows-windows.md
+              - maa:
+                  - adb: api/client-implements-maa-adb.md
+                  - win32: api/client-implements-maa-win32.md
+                  - macos: api/client-implements-maa-macos.md
+                  - presets: api/client-implements-maa-presets.md
       - Core:
           - bot:
               - bot: api/core-bot-bot.md

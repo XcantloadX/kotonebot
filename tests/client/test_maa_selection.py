@@ -2,7 +2,7 @@
 
 import unittest
 
-from kotonebot.client.maa_backend._selection import (
+from kotonebot.client.implements.maa._selection import (
     _adb_input_name,
     _parse_fastest,
     _win32_input_name,
@@ -64,7 +64,7 @@ class TestReportAdbSelection(unittest.TestCase):
 
         text = 'The fastest method is MuMuPlayerExtras [cost=45ms] \n'
         mask = int(MaaAdbInputMethodEnum.EmulatorExtras)
-        with self.assertLogs('kotonebot.client.maa_backend._selection', level='DEBUG') as logs:
+        with self.assertLogs('kotonebot.client.implements.maa._selection', level='DEBUG') as logs:
             report_adb_selection(text, address='127.0.0.1:16384', input_methods=mask)
         self.assertEqual(len(logs.output), 1)
         line = logs.output[0]
@@ -73,7 +73,7 @@ class TestReportAdbSelection(unittest.TestCase):
         self.assertIn('input=EmulatorExtras', line)
 
     def test_unknown_when_no_winner(self):
-        with self.assertLogs('kotonebot.client.maa_backend._selection', level='DEBUG') as logs:
+        with self.assertLogs('kotonebot.client.implements.maa._selection', level='DEBUG') as logs:
             report_adb_selection('', address='127.0.0.1:16384', input_methods=0)
         self.assertIn('screencap=unknown', logs.output[0])
 

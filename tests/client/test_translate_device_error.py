@@ -7,10 +7,6 @@ from adbutils.errors import AdbError
 
 from kotonebot.client._translate import translate_device_error
 from kotonebot.client.device import device_operation
-from kotonebot.client.implements.nemu_ipc.nemu_ipc import (
-    NemuIpcDisplayNotFoundError,
-    NemuIpcError,
-)
 from kotonebot.errors import (
     DeviceConnectRefusedError,
     DeviceConnectTimeoutError,
@@ -25,13 +21,6 @@ class TestTranslateDeviceError(unittest.TestCase):
     def test_connection_error_passthrough(self) -> None:
         original = DeviceNotReadyError("offline")
         self.assertIs(translate_device_error(original), original)
-
-    def test_nemu_ipc_error_to_not_ready(self) -> None:
-        translated = translate_device_error(NemuIpcError("nemu_capture_display failed"))
-        self.assertIsInstance(translated, DeviceNotReadyError)
-
-    def test_nemu_display_not_found_not_translated(self) -> None:
-        self.assertIsNone(translate_device_error(NemuIpcDisplayNotFoundError("pkg", 1.0)))
 
     def test_adb_error_variants_to_not_ready(self) -> None:
         messages = [
@@ -82,7 +71,7 @@ class TestTranslateDeviceError(unittest.TestCase):
 
     def test_runtime_lifecycle_text_not_translated(self) -> None:
         # 各实现已在源头抛出 DeviceNotReadyError，裸 RuntimeError 不再按文本匹配转译
-        self.assertIsNone(translate_device_error(RuntimeError("NemuIpcImpl lifecycle is not started.")))
+        self.assertIsNone(translate_device_error(RuntimeError("Impl lifecycle is not started.")))
 
     def test_unrelated_error_not_translated(self) -> None:
         self.assertIsNone(translate_device_error(RuntimeError("boom")))

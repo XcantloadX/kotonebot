@@ -3,10 +3,6 @@
 import logging
 import re
 
-from kotonebot.client.implements.nemu_ipc.nemu_ipc import (
-    NemuIpcDisplayNotFoundError,
-    NemuIpcError,
-)
 from kotonebot.errors import (
     DeviceConnectRefusedError,
     DeviceConnectTimeoutError,
@@ -36,6 +32,8 @@ def translate_device_error(error: Exception) -> DeviceConnectionError | None:
     """将底层实现抛出的异常转译为设备连接异常。
 
     已是连接异常时直接透传；与连接无关时返回 None，调用方应原样抛出。
+    Maa 实现的异常 ``MaaJobFailedError`` / ``MaaDeviceNotFoundError``
+    本身即为 ``DeviceConnectionError`` 子类，经由上一条规则透传。
 
     :param error: 底层实现抛出的原始异常。
     :returns: 转译后的连接异常；与连接无关时返回 None。
@@ -43,20 +41,6 @@ def translate_device_error(error: Exception) -> DeviceConnectionError | None:
     # 已经是连接异常，直接透传，保持原有子类与调用链
     if isinstance(error, DeviceConnectionError):
         return error
-    # 目标应用未启动导致的 display_id 缺失属于可预期的运行态条件，不是连接抖动
-    if isinstance(error, NemuIpcDisplayNotFoundError):
-        return None
-    if isinstance(error, NemuIpcError):
-        return DeviceNotReadyError(str(error))
-    # maa_backend 由并行任务创建，沿用 adbutils 的懒加载惯例避免循环导入
-    try:
-        from kotonebot.client.maa_backend.errors import MaaJobFailedError
-    except ImportError:
-        pass
-    else:
-        if isinstance(error, MaaJobFailedError):
-            # Maa 任务执行失败视为设备未就绪类的瞬态故障
-            return DeviceNotReadyError(str(error))
     # adbutils 为可选依赖，沿用 device_operation 的懒加载惯例
     try:
         from adbutils import AdbTimeout

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 class TestEnsureMaaLibrary(unittest.TestCase):
     def test_ensure_is_idempotent(self):
-        from kotonebot.client.maa_backend._library import ensure_maa_library
+        from kotonebot.client.implements.maa._library import ensure_maa_library
 
         expected = {
             'win32': 'MaaFramework.dll',
@@ -22,10 +22,10 @@ class TestEnsureMaaLibrary(unittest.TestCase):
 
     def test_missing_library_raises(self):
         import maa
-        from kotonebot.client.maa_backend.errors import MaaLibraryNotFoundError
+        from kotonebot.client.implements.maa.errors import MaaLibraryNotFoundError
 
         with patch.object(maa, '__file__', r'C:\no-such-dir\maa\__init__.py'):
-            from kotonebot.client.maa_backend._library import ensure_maa_library
+            from kotonebot.client.implements.maa._library import ensure_maa_library
 
             with self.assertRaises(MaaLibraryNotFoundError) as ctx:
                 ensure_maa_library()
