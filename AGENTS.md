@@ -184,5 +184,16 @@ function func(param1: string, param2: number): boolean { ... }
 - **版本号**：已有未发布版本条目时追加到该版本；新版本条目加在文件顶部。
 - **提交**：changelog 更新与对应代码改动在同一个 commit 中提交。
 
+## 发布流程
+
+版本号唯一来源是 `pyproject.toml` 的 `[project].version`，Release tag 固定为 `v<版本>`。
+
+1. 在 `CHANGELOG.md` 顶部写好 `## v<版本>` 段落，并 bump `pyproject.toml` 版本。
+2. 提交后打 tag：`git tag v<版本>`。
+3. 推送 tag 触发 `.github/workflows/publish.yml`：构建 wheel + sdist → PyPI（Trusted Publishing OIDC）→ 创建草稿 Release（附构建产物与 `tools/release_notes.py` 生成的说明）。
+4. 手动触发 `workflow_dispatch` 可只构建、只发 PyPI 或只建 Release。
+
+tag 与项目版本不一致时工作流直接失败；PyPI 项目需预先配置本仓库的 trusted publisher。
+
 ## 专用 Style
 - 对于 OpenCV Image，Python 类型标注为 cv2.typing.MatLike 而不是 np.ndarray
