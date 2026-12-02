@@ -1,4 +1,8 @@
 # 更新日志
+## v0.23.0
+Application：
+1. [feat] 新增任务编排与定时任务调度。
+
 ## v0.22.0
 Library：
 1. [feat] **BREAKING** 移除了 kotonebot 的自有截图和控制实现，全面切换到 MaaFw。

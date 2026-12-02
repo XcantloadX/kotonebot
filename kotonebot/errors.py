@@ -62,6 +62,12 @@ class TaskNotFoundError(KotonebotError):
         self.task_id = task_id
         super().__init__(f'Task "{task_id}" not found.')
 
+class TaskAlreadyRegisteredError(KotonebotError):
+    """任务 id 重复注册时抛出。"""
+    def __init__(self, task_id: str):
+        self.task_id = task_id
+        super().__init__(f'Task "{task_id}" is already registered.')
+
 class UnscalableResolutionError(KotonebotError):
     def __init__(self, target_resolution: Sequence[int], screen_size: Sequence[int]):
         self.target_resolution = target_resolution

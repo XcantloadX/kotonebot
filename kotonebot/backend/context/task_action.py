@@ -6,12 +6,11 @@ from typing_extensions import deprecated
 from typing import Callable, ParamSpec, TypeVar, overload, Literal, Protocol
 
 from .context import ContextStackVars, ScreenshotMode
-from ...errors import TaskNotFoundError
+from ...errors import TaskAlreadyRegisteredError
 
 P = ParamSpec('P')
 R = TypeVar('R')
 logger = logging.getLogger(__name__)
-TaskRunAtType = Literal['pre', 'post', 'manual', 'regular'] | str
 
 
 @dataclass
@@ -20,11 +19,6 @@ class Task:
     id: str
     description: str
     func: Callable
-    priority: int
-    """
-    任务优先级，数字越大优先级越高。
-    """
-    run_at: TaskRunAtType = 'regular'
 
     def __hash__(self) -> int:
         return hash(self.id)
@@ -46,7 +40,7 @@ class TaskFuncProtocol(Protocol[P, R]):
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
 
 
-task_registry: dict[str, Task] = {}
+_task_ids: set[str] = set()
 action_registry: dict[str, Action] = {}
 _current_callstack_cv: ContextVar[list[Task|Action] | None] = ContextVar('_current_callstack', default=None)
 
@@ -69,9 +63,7 @@ def task(
     description: str|None = None,
     *,
     pass_through: bool = False,
-    priority: int = 0,
     screenshot_mode: ScreenshotMode = 'auto',
-    run_at: TaskRunAtType = 'regular'
 ):
     """
     `task` 装饰器，用于标记一个函数为任务函数。
@@ -82,18 +74,17 @@ def task(
     :param pass_through: 
         默认情况下， @task 装饰器会包裹任务函数，跟踪其执行情况。
         如果不想跟踪，则设置此参数为 False。
-    :param priority: 任务优先级，数字越大优先级越高。
-    :param run_at: 任务运行时间。
     """
     # 设置 ID
     # 获取 caller 信息
     def _task_decorator(func: Callable[P, R]) -> TaskFuncProtocol[P, R]:
         nonlocal description, task_id
         description = description or func.__doc__ or ''
-        # TODO: task_id 冲突检测
         task_id = task_id or func.__name__
-        task = Task(name, task_id, description, _placeholder, priority, run_at)
-        task_registry[name] = task
+        if task_id in _task_ids:
+            raise TaskAlreadyRegisteredError(task_id)
+        _task_ids.add(task_id)
+        task = Task(name, task_id, description, _placeholder)
         logger.debug(f'Task "{name}" registered.')
         if pass_through:
             return func
@@ -103,12 +94,14 @@ def task(
                     self.task = task_def
                 
                 def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R:
+                    # 异常时也必须退栈，否则截图模式与调用栈会泄漏到后续任务。
                     _get_callstack().append(task)
-                    vars = ContextStackVars.push(screenshot_mode=screenshot_mode)
-                    ret = func(*args, **kwargs)
-                    ContextStackVars.pop()
-                    _get_callstack().pop()
-                    return ret
+                    ContextStackVars.push(screenshot_mode=screenshot_mode)
+                    try:
+                        return func(*args, **kwargs)
+                    finally:
+                        ContextStackVars.pop()
+                        _get_callstack().pop()
             wrapper = TaskWrapper(task)
             task.func = wrapper
             return wrapper
@@ -164,10 +157,11 @@ def action(*args, **kwargs):
         def _wrapper(*args: P.args, **kwargs: P.kwargs):
             _get_callstack().append(action)
             vars = ContextStackVars.push()
-            ret = func(*args, **kwargs)
-            ContextStackVars.pop()
-            _get_callstack().pop()
-            return ret
+            try:
+                return func(*args, **kwargs)
+            finally:
+                ContextStackVars.pop()
+                _get_callstack().pop()
         action.func = _wrapper
         return _wrapper
     else:
@@ -188,19 +182,12 @@ def action(*args, **kwargs):
                 def _wrapper(*args: P.args, **kwargs: P.kwargs):
                     _get_callstack().append(action)
                     vars = ContextStackVars.push(screenshot_mode=screenshot_mode)
-                    ret = func(*args, **kwargs)
-                    ContextStackVars.pop()
-                    _get_callstack().pop()
-                    return ret
+                    try:
+                        return func(*args, **kwargs)
+                    finally:
+                        ContextStackVars.pop()
+                        _get_callstack().pop()
                 action.func = _wrapper
                 return _wrapper
         return _action_decorator
 
-def tasks_from_id(task_ids: list[str]) -> list[Task]:
-    result = []
-    for tid in task_ids:
-        target = next(task for task in task_registry.values() if task.id == tid)
-        if target is None:
-            raise TaskNotFoundError(f'Task "{tid}" not found.')
-        result.append(target)
-    return result
