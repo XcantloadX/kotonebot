@@ -9,7 +9,16 @@ from kotonebot.client.input import (
 	TouchController,
 )
 from kotonebot.client.device import Device
-from kotonebot.client.protocol import Screenshotable, Touchable
+from kotonebot.client.protocol import (
+    ClickableObjectProtocol,
+    Driver,
+    KeyboardDriver,
+    MouseDriver,
+    Screenshotable,
+    SimpleInputDriver,
+    Touchable,
+    TouchDriver,
+)
 from kotonebot.errors import CapabilityNotSupportedError
 from kotonebot.client.scaler import AbstractScaler
 from kotonebot.primitives import Point, Rect
@@ -37,7 +46,7 @@ class FakeClickable:
 		return self._rect
 
 
-class FakeTouchDriver:
+class FakeTouchDriver(TouchDriver):
 	max_contacts = 10
 
 	def __init__(self) -> None:
@@ -53,7 +62,7 @@ class FakeTouchDriver:
 		self.events.append(("up", x, y, contact_id))
 
 
-class FakeMouseDriver:
+class FakeMouseDriver(MouseDriver):
 	def __init__(self) -> None:
 		self.events: list[tuple] = []
 
@@ -70,7 +79,7 @@ class FakeMouseDriver:
 		self.events.append(("scroll", dx, dy))
 
 
-class FakeKeyboardDriver:
+class FakeKeyboardDriver(KeyboardDriver):
 	def __init__(self) -> None:
 		self.events: list[tuple[str, str]] = []
 
@@ -84,7 +93,7 @@ class FakeKeyboardDriver:
 		self.events.append(("type", text))
 
 
-class FakeSimpleInputDriver:
+class FakeSimpleInputDriver(SimpleInputDriver):
 	def __init__(self) -> None:
 		self.events: list[tuple] = []
 
@@ -507,6 +516,34 @@ class TestDeviceCompatibility(unittest.TestCase):
 		device.swipe(1, 2, 3, 4, duration=0.5)
 
 		self.assertEqual(touch.events, [("swipe", 2, 6, 6, 12, 0.5)])
+
+
+class TestProtocolAbstraction(unittest.TestCase):
+	def test_incomplete_driver_cannot_be_instantiated(self):
+		class IncompleteTouchDriver(TouchDriver):
+			def touch_down(self, x: int, y: int, contact_id: int = 0) -> None:
+				pass
+
+		with self.assertRaises(TypeError):
+			IncompleteTouchDriver()
+
+	def test_incomplete_screenshot_cannot_be_instantiated(self):
+		class IncompleteScreenshot(Screenshotable):
+			def screenshot(self):
+				return None
+
+		with self.assertRaises(TypeError):
+			IncompleteScreenshot()
+
+	def test_subclass_is_recognized_by_driver_hierarchy(self):
+		driver = FakeTouchDriver()
+
+		self.assertIsInstance(driver, Driver)
+		self.assertIsInstance(driver, TouchDriver)
+		self.assertNotIsInstance(driver, MouseDriver)
+
+	def test_clickable_object_protocol_stays_structural(self):
+		self.assertIsInstance(FakeClickable(Rect(0, 0, 10, 10)), ClickableObjectProtocol)
 
 
 if __name__ == "__main__":

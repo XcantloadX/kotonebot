@@ -147,3 +147,11 @@ class ScrcpyImpl(Lifecycle, TouchDriver, Screenshotable, MultiTouchable, MouseDr
     @override
     def adb_shell(self, cmd: str) -> str:
         return cast(str, self.adb.shell(cmd))
+
+    @override
+    def install_apk(self, path: str) -> None:
+        """安装 APK 文件。
+
+        :param path: APK 文件路径。
+        """
+        self.adb.install(path)
