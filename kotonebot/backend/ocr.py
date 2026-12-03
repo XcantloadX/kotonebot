@@ -5,7 +5,7 @@ import unicodedata
 from functools import lru_cache
 from dataclasses import dataclass
 import warnings
-from typing_extensions import Self, deprecated
+from typing_extensions import Self
 from typing import Callable, TYPE_CHECKING
 
 import cv2
@@ -263,10 +263,8 @@ def _draw_result(image: 'MatLike', result: list[OcrResult]) -> 'MatLike':
     draw = ImageDraw.Draw(pil_image, 'RGBA')
     
     # 加载字体
-    try:
-        font = ImageFont.truetype(lf_path('res/fonts/SourceHanSansHW-Regular.otf'), 16)
-    except:
-        font = ImageFont.load_default()
+    # font = ImageFont.truetype(lf_path('res/fonts/SourceHanSansHW-Regular.otf'), 16)
+    font = ImageFont.load_default()
     
     for r in result:
         # 画矩形框

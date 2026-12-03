@@ -43,19 +43,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ahk"
-version = "1.8.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "jinja2", marker = "sys_platform == 'win32'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.11' and sys_platform == 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/87/80/0ecedbb6dfa2540b9aeda5ff07a3e4274339a4707aa36af16a8e2a86308d/ahk-1.8.4.tar.gz", hash = "sha256:675f864a7818361925592dc876fe7ac046d18eafef72a9ce7b2c19179b8d96ab", size = 133742, upload-time = "2025-04-02T19:46:48.193Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/aa/9f/4455c53091281eb36b70acaca4d6e2944be6624900916b97038f5cff1457/ahk-1.8.4-py3-none-any.whl", hash = "sha256:4f31b77f94a6156302c3d155fad52f010e4e7eeaa7148606d1415a1f98f3a739", size = 124871, upload-time = "2025-04-02T19:46:46.843Z" },
-]
-
-[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1406,7 +1393,6 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "adbutils", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "ahk", marker = "sys_platform == 'win32'" },
     { name = "av", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "build", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "dataclass-wizard", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or sys_platform == 'win32'" },
@@ -1466,7 +1452,6 @@ macos = [
     { name = "pyobjc-framework-quartz" },
 ]
 windows = [
-    { name = "ahk", marker = "sys_platform == 'win32'" },
     { name = "psutil" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "win11toast", marker = "sys_platform == 'win32'" },
@@ -1485,7 +1470,6 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "adbutils", marker = "extra == 'android'", specifier = ">=2.8" },
-    { name = "ahk", marker = "sys_platform == 'win32' and extra == 'windows'", specifier = ">=1.8" },
     { name = "av", marker = "extra == 'android'", specifier = ">=14.0" },
     { name = "build", marker = "extra == 'dev'" },
     { name = "dataclass-wizard", marker = "extra == 'dev'" },
