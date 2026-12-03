@@ -115,6 +115,8 @@ class MaaWin32Impl(
         self._masks: Win32Masks | None = masks
         self._sync: MaaSyncController | None = None
         self._hwnd: int = 0
+        self._active: bool = False
+        """生命周期是否已启动。启动后才会按需连接窗口。"""
         self._cursor: tuple[int, int] | None = None
         """最近一次移动记录的光标位置，未移动过时为 ``None``。"""
         self._pressed_contact: int | None = None
@@ -122,31 +124,34 @@ class MaaWin32Impl(
 
     @property
     def hwnd(self) -> int:
-        """目标窗口句柄，未启动时为 0。"""
+        """目标窗口句柄，尚未连接时为 0。"""
         return self._hwnd
 
     def _require_sync(self) -> MaaSyncController:
-        """返回已连接的同步控制器。
+        """返回已连接的同步控制器，尚未连接时先建立连接。
 
         :returns: 同步控制器。
-        :raises MaaJobFailedError: 生命周期尚未启动时抛出。
+        :raises MaaJobFailedError: 生命周期尚未启动，或窗口解析/连接失败时抛出。
         """
-        if self._sync is None:
+        if not self._active:
             raise MaaJobFailedError('lifecycle_not_started', f'hwnd={self._hwnd}')
-        return self._sync
+        if self._sync is None:
+            self._connect()
+        sync = self._sync
+        assert sync is not None
+        return sync
 
-    @override
-    def start(self) -> None:
-        """初始化 Maa 控制器并连接目标窗口。
+    def _connect(self) -> None:
+        """解析目标窗口并建立 Maa 连接。
 
-        幂等：已启动时直接返回。
+        已连接时为空操作。
 
         :raises MaaJobFailedError: 控制器构造或连接失败时抛出。
         """
         if self._sync is not None:
             return
-        ensure_maa_library()
         hwnd = resolve_window_id(self._window_query)
+        ensure_maa_library()
         kwargs: dict[str, int] = {}
         if self._masks is not None:
             if self._masks.screencap_method is not None:
@@ -176,12 +181,20 @@ class MaaWin32Impl(
         self._sync = sync
 
     @override
+    def start(self) -> None:
+        """标记生命周期已启动，不解析窗口。
+        幂等：已启动时直接返回。
+        """
+        self._active = True
+
+    @override
     def stop(self) -> None:
-        """将控制器置为非活跃状态。
+        """将控制器置为非活跃状态并断开连接。
 
         释放后可再次 :meth:`start` 重建连接，设备层的重连重试依赖此语义。
         未启动时为空操作。
         """
+        self._active = False
         if self._sync is None:
             return
         self._sync.inactive()
