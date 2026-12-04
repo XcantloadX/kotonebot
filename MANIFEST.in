@@ -1,5 +1,0 @@
-include build_backend.py
-graft kotonebot/devtools/web/dist
-prune tests
-prune tools
-prune kotonebot-devtools2

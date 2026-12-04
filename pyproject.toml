@@ -1,7 +1,6 @@
 [build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "build_backend"
-backend-path = ["."]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "kotonebot"
@@ -88,11 +87,24 @@ all = [
 [project.scripts]
 kbot = "kotonebot.devtools.transports.cli:main"
 
-[tool.setuptools]
-package-dir = { "kotonebot" = "kotonebot" }
+[tool.hatch.build.targets.wheel]
+packages = ["kotonebot"]
+# devtools/web/dist 被 .gitignore 排除，必须显式声明才会进 wheel
+artifacts = ["kotonebot/devtools/web/dist"]
 
-[tool.setuptools.package-data]
-kotonebot = ["devtools/web/dist/**/*"]
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.build.targets.sdist]
+only-include = [
+    "kotonebot",
+    "pyproject.toml",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "hatch_build.py",
+]
+artifacts = ["kotonebot/devtools/web/dist"]
 
 [tool.coverage.run]
 # https://github.com/nedbat/coveragepy/issues/1653
