@@ -59,44 +59,6 @@ class MaaWin32HostConfig(WindowsHostConfig):
     keyboard_method: 'MaaWin32InputMethodEnum | int | None' = None
     """Maa Win32 键盘输入方式（单选其一），为 None 时使用 Maa 默认（抢占式前台输入）。"""
 
-    @classmethod
-    def foreground(cls, window_query: WindowQuery) -> 'MaaWin32HostConfig':
-        """构造前台挂机配置。
-
-        截图优先走 GDI 与 DXGI 桌面复制，输入为抢占式前台输入。窗口必须保持可见。
-
-        :param window_query: 目标窗口查询条件。
-        :returns: 前台场景的 Win32 配置。
-        """
-        from kotonebot.client.implements import WIN32_FOREGROUND
-
-        masks = WIN32_FOREGROUND
-        return cls(
-            window_query=window_query,
-            screencap_method=masks.screencap_method,
-            mouse_method=masks.mouse_method,
-            keyboard_method=masks.keyboard_method,
-        )
-
-    @classmethod
-    def background(cls, window_query: WindowQuery) -> 'MaaWin32HostConfig':
-        """构造后台挂机配置。
-
-        截图走 FramePool 与 PrintWindow，窗口可被遮挡或伪最小化；输入以窗口消息投递，
-        不抢占鼠标键盘。
-
-        :param window_query: 目标窗口查询条件。
-        :returns: 后台场景的 Win32 配置。
-        """
-        from kotonebot.client.implements import WIN32_BACKGROUND
-
-        masks = WIN32_BACKGROUND
-        return cls(
-            window_query=window_query,
-            screencap_method=masks.screencap_method,
-            mouse_method=masks.mouse_method,
-            keyboard_method=masks.keyboard_method,
-        )
 
 # --- 使用泛型改造 Instance 协议 ---
 T_HostConfig = TypeVar("T_HostConfig")
