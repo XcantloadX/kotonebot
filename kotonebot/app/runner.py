@@ -75,6 +75,8 @@ class RunRequest:
     """任务失败后的策略。取代 kaa 的 middleware 吞异常与 iaa 的配置项。"""
     stop_device_on_finish: bool = True
     """结束后是否释放设备。"""
+    target_screenshot_interval: float | None = None
+    """最小截图间隔（秒）。为 None 时不限制截图速度。"""
     hooks: RunHooks | None = None
     """app 侧钩子。"""
 
@@ -263,7 +265,11 @@ class TaskRunner:
             self.__call_hook(hooks.on_thread_start)
             logger.info('Run started.')
             device = self.__device_factory()
-            init_context(force=True, target_device=device)
+            init_context(
+                force=True,
+                target_device=device,
+                target_screenshot_interval=request.target_screenshot_interval,
+            )
             device.start()
             device_started = True
             handle.bind_flow()

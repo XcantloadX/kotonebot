@@ -1,4 +1,8 @@
 # 更新日志
+## v0.24.0
+Application:
+1. [feat] App 层支持配置截图间隔时间。
+
 ## v0.23.0
 Application：
 1. [feat] 新增任务编排与定时任务调度。

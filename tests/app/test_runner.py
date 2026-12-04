@@ -5,7 +5,7 @@ import unittest
 from typing import cast
 
 from kotonebot.app import RunHooks, RunOutcome, RunRequest, TaskResult, TaskRunner, TaskSpec
-from kotonebot.backend.context import init_context, vars
+from kotonebot.backend.context import get_context, init_context, vars
 from kotonebot.client import Device
 from kotonebot.errors import StopCurrentTask
 
@@ -64,6 +64,21 @@ class TestTaskRunner(unittest.TestCase):
         self.assertTrue(self.device.stopped)
         self.assertEqual(len(finished), 1)
         self.assertIs(finished[0], outcome)
+
+    def test_target_screenshot_interval_reaches_context(self) -> None:
+        seen: list[float | None] = []
+
+        def check_interval() -> None:
+            context = get_context()
+            assert context is not None
+            seen.append(context.device.target_screenshot_interval)
+
+        outcome = self._runner().run(RunRequest(
+            tasks=(_spec('a', check_interval),),
+            target_screenshot_interval=0.5,
+        ))
+        self.assertEqual(outcome.reason, 'completed')
+        self.assertEqual(seen, [0.5])
 
     def test_device_factory_failure_still_settles(self) -> None:
         error = ValueError('factory failed')
