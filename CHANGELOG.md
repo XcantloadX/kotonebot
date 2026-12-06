@@ -3,6 +3,10 @@
 Application:
 1. [feat] App 层支持配置截图间隔时间。
 
+Framework:
+1. [feat] **BREAKING** 运行时配置从 `kotonebot.config` 迁移到 `kotonebot.runtime`：`conf()` 更名为 `runtime_config()`，`Config` 更名为 `RuntimeConfig`，`DeviceConfig` 更名为 `DeviceDefaults`。参数含义与行为不变，需同步修改导入路径与调用名。
+2. [feat] 新增 `kotonebot.app.profile`：配置档案的存储、迁移与校验机制。提供 `ProfileStore`（档案 CRUD、共享偏好、原子写入）、`MigrationChain`（版本迁移）、`ConfigIssue`（业务规则校验）与通用的共享偏好模型，供下游应用复用，避免各自重复实现。
+
 ## v0.23.0
 Application：
 1. [feat] 新增任务编排与定时任务调度。

@@ -3,7 +3,7 @@ from typing import Any, Generic, TypeVar, cast, get_args
 
 from cv2.typing import MatLike
 
-from kotonebot.config.config import conf
+from kotonebot.runtime import runtime_config
 from kotonebot import device
 from .context import vars
 
@@ -52,7 +52,7 @@ class Loop:
         self.__last_loop = time.time()
         self.found_anything = False
         # 执行全局回调
-        callbacks = conf().loop.loop_callbacks
+        callbacks = runtime_config().loop.loop_callbacks
         while True:
             did = False
             for cb in callbacks:

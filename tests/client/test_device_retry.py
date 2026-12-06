@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from kotonebot.client.device import AndroidDevice, Device
 from kotonebot.client.implements.maa.errors import MaaJobFailedError
-from kotonebot.config.config import DeviceRetryConfig, conf
+from kotonebot.runtime import DeviceRetryConfig, runtime_config
 from kotonebot.errors import DeviceConnectRefusedError, DeviceNotReadyError
 from kotonebot.primitives import Size
 
@@ -81,11 +81,11 @@ class TestReadRetry(unittest.TestCase):
     """测试读操作的重连重试行为。"""
 
     def setUp(self) -> None:
-        self._original_retry = conf().device.retry
-        conf().device.retry = DeviceRetryConfig()
+        self._original_retry = runtime_config().device.retry
+        runtime_config().device.retry = DeviceRetryConfig()
 
     def tearDown(self) -> None:
-        conf().device.retry = self._original_retry
+        runtime_config().device.retry = self._original_retry
 
     def _make_device(self, screenshot: _FlakyScreenshot) -> Device:
         device = Device()

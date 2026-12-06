@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 from kotonebot import logging
 from kotonebot._utils import match_types
 from .scaler import AbstractScaler
-from kotonebot.config.config import conf
+from kotonebot.runtime import runtime_config
 from kotonebot.primitives.geometry import Size
 from kotonebot.client.input import InputManager
 from kotonebot.primitives import Rect, Point
@@ -63,7 +63,7 @@ def _read_retry(func: _ReadRetryFunc) -> _ReadRetryFunc:
     @wraps(func)
     def wrapper(self: 'Device', *args: Any, **kwargs: Any) -> Any:
         from kotonebot import sleep
-        retry = conf().device.retry
+        retry = runtime_config().device.retry
         failures = 0
         while True:
             try:
@@ -127,7 +127,7 @@ class Device:
         self.log_level: LogLevel = 'debug'
         """默认日志级别。"""
     
-        self._scaler = scaler or conf().device.default_scaler_factory()
+        self._scaler = scaler or runtime_config().device.default_scaler_factory()
         self._scaler_initialized = False
         self._lifecycle_started = False
         """是否已启动生命周期。
@@ -141,7 +141,7 @@ class Device:
     def scaler(self) -> AbstractScaler:
         # TODO: 应该要有一种更好的方式，把从延迟初始化的 _screenshot 中获取到屏幕大小，以初始化 scaler 的逻辑放到更合适的位置。
         if not self._scaler.physical_resolution:
-            self._scaler.logic_resolution = conf().device.default_logic_resolution
+            self._scaler.logic_resolution = runtime_config().device.default_logic_resolution
             self._scaler.physical_resolution = Size(*self._screenshot.screen_size)
             self._scaler_initialized = True
         return self._scaler
