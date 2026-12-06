@@ -29,8 +29,8 @@
 
 1. 在 `CHANGELOG.md` 顶部写好 `## v<版本>` 段落，并 bump `pyproject.toml` 版本。
 2. 提交后打 tag：`git tag v<版本>`。
-3. 推送 tag 触发 `.github/workflows/publish.yml`：构建 wheel + sdist → PyPI（Trusted Publishing OIDC）→ 创建草稿 Release（附构建产物与 `tools/release_notes.py` 生成的说明）。
-4. 手动触发 `workflow_dispatch` 可只构建、只发 PyPI 或只建 Release。
+3. 推送 tag 触发 `.github/workflows/publish.yml`：构建 wheel + sdist → PyPI（Trusted Publishing OIDC）→ 正式发布 Release（附构建产物与 `tools/release_notes.py` 生成的说明）。
+4. 手动触发 `workflow_dispatch` 可只构建、只发 PyPI 或只建 Release；勾选 `draft_release` 可改为草稿，仅用于测试。
 
 tag 与项目版本不一致时工作流直接失败；PyPI 项目需预先配置本仓库的 trusted publisher。
 
