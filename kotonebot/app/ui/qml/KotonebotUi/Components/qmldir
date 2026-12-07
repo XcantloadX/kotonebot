@@ -1,0 +1,20 @@
+﻿module KotonebotUi.Components
+formUtils 1.0 formUtils.js
+FieldRegistrar 1.0 FieldRegistrar.qml
+FormBinder 1.0 FormBinder.qml
+FormCheckBox 1.0 FormCheckBox.qml
+FormComboBox 1.0 FormComboBox.qml
+FormError 1.0 FormError.qml
+FormField 1.0 FormField.qml
+FormGroupBox 1.0 FormGroupBox.qml
+FormInstancePicker 1.0 FormInstancePicker.qml
+FormNotice 1.0 FormNotice.qml
+FormSection 1.0 FormSection.qml
+FormSegmentedButton 1.0 FormSegmentedButton.qml
+FormSpinBox 1.0 FormSpinBox.qml
+FormTextField 1.0 FormTextField.qml
+HotkeyField 1.0 HotkeyField.qml
+InstancePicker 1.0 InstancePicker.qml
+MultiSelect 1.0 MultiSelect.qml
+SegmentedButton 1.0 SegmentedButton.qml
+Select 1.0 Select.qml

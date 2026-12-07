@@ -1,0 +1,17 @@
+module KotonebotUi
+singleton AppTheme 1.0 AppTheme.qml
+singleton FluentIcons 1.0 FluentIcons.qml
+FluentIcon 1.0 FluentIcon.qml
+HelpTip 1.0 HelpTip.qml
+Link 1.0 Link.qml
+ModalHost 1.0 ModalHost.qml
+NavigationCoordinator 1.0 NavigationCoordinator.qml
+NoticeHost 1.0 NoticeHost.qml
+PageContainer 1.0 PageContainer.qml
+PageHeader 1.0 PageHeader.qml
+SideNavigationBar 1.0 SideNavigationBar.qml
+SplashOverlay 1.0 SplashOverlay.qml
+TabContent 1.0 TabContent.qml
+TabStrip 1.0 TabStrip.qml
+TitleBar 1.0 TitleBar.qml
+WindowControls 1.0 WindowControls.qml

@@ -47,6 +47,11 @@ macos = [
     "pyobjc-framework-applicationservices>=12.1",
 ]
 
+# Desktop UI shell dependencies (PySide6)
+gui = [
+    "PySide6>=6.11,<6.12",
+]
+
 # Development and debugging dependencies
 dev = [
     "fastapi~=0.115",
@@ -79,9 +84,9 @@ docs = [
 
 # All optional dependencies
 all = [
-    "kotonebot[android,windows,dev,docs]; sys_platform == 'win32'",
-    "kotonebot[android,macos,dev,docs]; sys_platform == 'darwin'",
-    "kotonebot[android,dev,docs]; sys_platform == 'linux'",
+    "kotonebot[android,windows,gui,dev,docs]; sys_platform == 'win32'",
+    "kotonebot[android,gui,macos,dev,docs]; sys_platform == 'darwin'",
+    "kotonebot[android,gui,dev,docs]; sys_platform == 'linux'",
 ]
 
 [project.scripts]

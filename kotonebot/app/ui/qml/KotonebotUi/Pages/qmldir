@@ -1,0 +1,5 @@
+module KotonebotUi.Pages
+AboutPage 1.0 AboutPage.qml
+LogPage 1.0 LogPage.qml
+PreferencesPage 1.0 PreferencesPage.qml
+TaskPage 1.0 TaskPage.qml

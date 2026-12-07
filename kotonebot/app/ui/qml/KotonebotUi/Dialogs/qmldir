@@ -1,0 +1,4 @@
+﻿module KotonebotUi.Dialogs
+ConfigManagerDialog 1.0 ConfigManagerDialog.qml
+ReportExportResultDialog 1.0 ReportExportResultDialog.qml
+ScheduleManagerDialog 1.0 ScheduleManagerDialog.qml
