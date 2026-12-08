@@ -10,6 +10,7 @@ from kotonebot.app.ui import (
     BootStage,
     ShellManifest,
     ShellPage,
+    ShellTab,
     TaskItem,
     TaskLaunchPolicy,
     TextResolver,
@@ -257,6 +258,9 @@ def make_manifest(**overrides: Any) -> ShellManifest:
         'tasks': FakeTaskSource(),
         'pages': (
             ShellPage(key='overview', title_key='nav.overview', source='overview.qml'),
+        ),
+        'tabs': (
+            ShellTab(key='profile', pages=('overview',), per_profile=True),
         ),
         'boot_stages': (
             BootStage(key='index', run=lambda: sessions_events.append('boot:index'), title_key='boot.preparing'),

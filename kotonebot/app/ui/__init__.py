@@ -6,7 +6,14 @@
 
 from .contracts.appearance import AppearanceSource
 from .contracts.config import ConfigAdapter
-from .contracts.manifest import REQUIRED_FIELDS, BootStage, SettingsSection, ShellManifest, ShellPage
+from .contracts.manifest import (
+    REQUIRED_FIELDS,
+    BootStage,
+    SettingsSection,
+    ShellManifest,
+    ShellPage,
+    ShellTab,
+)
 from .contracts.run import RunControl
 from .contracts.schedule import ScheduleStore, ScheduleTarget
 from .contracts.session import SessionProtocol
@@ -29,6 +36,7 @@ __all__ = [
     'SettingsSection',
     'ShellManifest',
     'ShellPage',
+    'ShellTab',
     'TaskItem',
     'TaskLaunchPolicy',
     'TaskViewSource',

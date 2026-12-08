@@ -1,7 +1,9 @@
 """tab 编排。
 
-每个 tab 对应一个 profile 与一个应用会话；外壳持有生命周期（创建、启动、
-切换、关闭），应用持有会话内部的一切。QML 只通过本对象访问 tab。
+tab 分两种：一个 profile 的应用会话（``profile``），以及清单里固定声明的 tab
+（``tab``，如总览与偏好）。两者共用同一份有序列表，外壳只按列表索引做激活与
+关闭；tab 本身只是“标题 + 页面集合”，页面内容统一由 ``TabContent.qml`` 渲染。
+QML 只通过本对象访问 tab。
 """
 
 import json
@@ -12,7 +14,7 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, Property, Qt, Signal, Slot
 
-from ..contracts.manifest import ShellManifest
+from ..contracts.manifest import ShellManifest, ShellPage, ShellTab
 from ..contracts.session import SessionProtocol
 from .run import RunController
 
@@ -20,6 +22,12 @@ logger = logging.getLogger(__name__)
 
 SETTINGS_CONTROLLER_KEY = 'settings'
 """会话里负责"未保存修改"判定的控制器键。"""
+
+PROFILE_TAB = 'profile'
+"""profile 会话 tab。"""
+
+SHELL_TAB = 'tab'
+"""清单固定声明的 tab。"""
 
 
 class _MainThreadInvoker(QObject):
@@ -70,15 +78,29 @@ class _MainThreadInvoker(QObject):
 class TabEntry:
     """一个 tab 的运行时状态。"""
 
-    profile: str
-    session: SessionProtocol
+    kind: str
+    """tab 类型：``profile`` 或 ``tab``。"""
+    key: str
+    """profile 名称，或清单 tab 的 tab 键。"""
+    title: str
+    """tab 栏显示名。"""
+    closable: bool
+    """能否被关闭。"""
+    session: SessionProtocol | None = None
+    """profile tab 的应用会话；清单 tab 没有会话。"""
+    tab: ShellTab | None = None
+    """该 tab 对应的声明；profile tab 指向清单里的 per_profile 模板。"""
+    run: RunController | None = None
+    """缓存的运行控制面包装。"""
     controllers: dict[str, QObject] = field(default_factory=dict)
 
-    def run_controller(self, parent: QObject | None = None) -> RunController:
+    def run_controller(self, parent: QObject | None = None) -> RunController | None:
         """取该 tab 的运行控制面包装。
 
         :param parent: 父对象；有父对象时 PySide 才不把返回值所有权转给 QML。
         """
+        if self.session is None:
+            return None
         return RunController(self.session.run_control(), parent)
 
 
@@ -105,11 +127,13 @@ class TabRegistry(QObject):
         self._manifest = manifest
         self._invoker = _MainThreadInvoker(self)
         self._tabs: list[TabEntry] = []
-        self._active = -1
-        self._run_controllers: dict[int, RunController] = {}
         self._batch_mode = ''
         self._batch_queue: list[int] = []
         self._stop_all_busy = False
+        for tab in manifest.tabs:
+            if tab.pinned:
+                self._tabs.append(self.tab_entry(tab))
+        self._active = 0 if self._tabs else -1
 
     @Property(int, notify=tabsChanged)
     def count(self) -> int:
@@ -128,9 +152,10 @@ class TabRegistry(QObject):
 
     @Property(str, notify=activeIndexChanged)
     def activeProfile(self) -> str:
-        """当前 tab 对应的 profile 名称。"""
+        """当前 tab 对应的 profile 名称；当前不是 profile tab 时为空串。"""
         if 0 <= self._active < len(self._tabs):
-            return self._tabs[self._active].profile
+            entry = self._tabs[self._active]
+            return entry.key if entry.kind == PROFILE_TAB else ''
         return ''
 
     def entries(self) -> list[TabEntry]:
@@ -147,6 +172,77 @@ class TabRegistry(QObject):
             raise IndexError(f'tab 索引越界：{index}')
         return self._tabs[index]
 
+    def tab_at(self, index: int) -> TabEntry | None:
+        """按键取 tab，越界时返回 None。
+
+        :param index: tab 索引。
+        """
+        if not 0 <= index < len(self._tabs):
+            return None
+        return self._tabs[index]
+
+    def tab_spec(self, key: str) -> ShellTab | None:
+        """按 tab 键取清单里的 tab 声明。
+
+        :param key: tab 键。
+        """
+        for tab in self._manifest.tabs:
+            if tab.key == key:
+                return tab
+        return None
+
+    def tab_entry(self, tab: ShellTab) -> TabEntry:
+        """为一个清单 tab 建 tab 状态。
+
+        :param tab: tab 声明。
+        """
+        return TabEntry(
+            kind=SHELL_TAB,
+            key=tab.key,
+            title=self._manifest.texts.resolve(tab.title_key),
+            closable=tab.closable and not tab.pinned,
+            tab=tab,
+        )
+
+    def page_info(self, key: str) -> dict[str, object]:
+        """把一个页键描述成 QML 可用的页面条目。
+
+        :param key: 页键。
+        :returns: 含 ``key`` / ``title`` / ``props`` 的条目。
+        """
+        page = self._page(key)
+        return {
+            'key': key,
+            'title': self._manifest.texts.resolve(page.title_key) if page is not None else key,
+            'props': list(page.props) if page is not None else [],
+        }
+
+    def profile_template(self) -> ShellTab | None:
+        """清单里 per_profile 的 tab 模板，没有则为 None。"""
+        for tab in self._manifest.tabs:
+            if tab.per_profile:
+                return tab
+        return None
+
+    def pages_of(self, entry: TabEntry) -> list[dict[str, object]]:
+        """取一个 tab 的页面条目。
+
+        :param entry: tab 状态。
+        :returns: 页面条目列表。
+        """
+        keys = entry.tab.pages if entry.tab is not None else ()
+        return [self.page_info(key) for key in keys]
+
+    def _page(self, key: str) -> ShellPage | None:
+        """按页键取页面声明。
+
+        :param key: 页键。
+        """
+        for page in self._manifest.pages:
+            if page.key == key:
+                return page
+        return None
+
     def open(self, profile: str) -> int:
         """打开一个 profile 的 tab。
 
@@ -162,38 +258,86 @@ class TabRegistry(QObject):
             self.activate(existing)
             return existing
         session = self._manifest.sessions(profile)
+        template = self.profile_template()
+        if template is None:
+            logger.warning('清单没有 per_profile tab，无法打开 profile tab：%s', profile)
+            return -1
         session.start()
-        self._tabs.append(TabEntry(profile=profile, session=session))
+        self._tabs.append(
+            TabEntry(
+                kind=PROFILE_TAB,
+                key=profile,
+                title=profile,
+                closable=template.closable,
+                session=session,
+                tab=template,
+            )
+        )
         index = len(self._tabs) - 1
         self.tabsChanged.emit()
         self.activate(index)
         return index
 
     @Slot(str, result=int)
-    def openTab(self, profile: str) -> int:
+    def openProfile(self, profile: str) -> int:
         """``open`` 的 QML 入口。"""
         return self.open(profile)
+
+    def open_tab(self, key: str) -> int:
+        """打开一个清单 tab。
+
+        :param key: tab 键。
+        :returns: tab 索引；tab 键不在清单里时为 -1。
+        """
+        if threading.current_thread() is not threading.main_thread():
+            box = {'index': -1}
+            self._invoker.call(lambda: box.__setitem__('index', self.open_tab(key)))
+            return box['index']
+        tab = self.tab_spec(key)
+        if tab is None:
+            logger.warning('清单里没有这个 tab：%s', key)
+            return -1
+        if tab.per_profile:
+            logger.warning('per_profile tab 只随 profile 打开：%s', key)
+            return -1
+        existing = self.index_of_tab(key)
+        if existing >= 0:
+            self.activate(existing)
+            return existing
+        self._tabs.append(self.tab_entry(tab))
+        index = len(self._tabs) - 1
+        self.tabsChanged.emit()
+        self.activate(index)
+        return index
+
+    @Slot(str, result=int)
+    def openShellTab(self, key: str) -> int:
+        """``open_tab`` 的 QML 入口。"""
+        return self.open_tab(key)
 
     def close(self, index: int) -> bool:
         """关闭一个 tab。
 
         :param index: tab 索引。
-        :returns: 是否已关闭；索引越界时为 False。
+        :returns: 是否已关闭；索引越界或 tab 不可关闭时为 False。
         """
         if threading.current_thread() is not threading.main_thread():
             box = {'closed': False}
             self._invoker.call(lambda: box.__setitem__('closed', self.close(index)))
             return box['closed']
-        if not 0 <= index < len(self._tabs):
+        entry = self.tab_at(index)
+        if entry is None or not entry.closable:
             return False
-        entry = self._tabs.pop(index)
-        self._run_controllers.pop(index, None)
-        try:
-            entry.session.shutdown()
-        except Exception:
-            logger.exception('关闭 tab 时会话释放失败：%s', entry.profile)
-        if self._active >= len(self._tabs):
-            self._active = len(self._tabs) - 1
+        self._tabs.pop(index)
+        if entry.session is not None:
+            try:
+                entry.session.shutdown()
+            except Exception:
+                logger.exception('关闭 tab 时会话释放失败：%s', entry.key)
+        if index < self._active:
+            self._active -= 1
+        elif index == self._active:
+            self._active = min(index, len(self._tabs) - 1)
         self.tabsChanged.emit()
         self.activeIndexChanged.emit(self._active)
         self.activeTabChanged.emit()
@@ -229,16 +373,28 @@ class TabRegistry(QObject):
         :returns: 索引，未打开时为 -1。
         """
         for index, entry in enumerate(self._tabs):
-            if entry.profile == profile:
+            if entry.kind == PROFILE_TAB and entry.key == profile:
+                return index
+        return -1
+
+    def index_of_tab(self, key: str) -> int:
+        """按 tab 键查找 tab 索引。
+
+        :param key: tab 键。
+        :returns: 索引，未打开时为 -1。
+        """
+        for index, entry in enumerate(self._tabs):
+            if entry.kind == SHELL_TAB and entry.key == key:
                 return index
         return -1
 
     @Slot(int, result=str)
     def profileAt(self, index: int) -> str:
-        """取一个 tab 的 profile 名称。"""
-        if 0 <= index < len(self._tabs):
-            return self._tabs[index].profile
-        return ''
+        """取一个 tab 的 profile 名称；清单 tab 为空串。"""
+        entry = self.tab_at(index)
+        if entry is None or entry.kind != PROFILE_TAB:
+            return ''
+        return entry.key
 
     @Slot(str, result=int)
     def indexFor(self, profile: str) -> int:
@@ -253,9 +409,9 @@ class TabRegistry(QObject):
         :param key: 控制器键。
         :returns: 控制器对象，不存在时为 None。
         """
-        if not 0 <= index < len(self._tabs):
+        entry = self.tab_at(index)
+        if entry is None or entry.session is None:
             return None
-        entry = self._tabs[index]
         if key not in entry.controllers:
             entry.controllers[key] = self._session_controller(entry, key)
         return entry.controllers.get(key)
@@ -263,16 +419,17 @@ class TabRegistry(QObject):
     @Slot(int, result=QObject)
     def runCtrlAt(self, index: int) -> QObject | None:
         """取一个 tab 的运行控制面。"""
-        if not 0 <= index < len(self._tabs):
+        entry = self.tab_at(index)
+        if entry is None or entry.session is None:
             return None
-        if index not in self._run_controllers:
-            self._run_controllers[index] = self._tabs[index].run_controller(self)
-        return self._run_controllers[index]
+        if entry.run is None:
+            entry.run = entry.run_controller(self)
+        return entry.run
 
     @Slot(int, result=bool)
     def hasUnsavedChanges(self, index: int) -> bool:
         """该 tab 是否有未保存的配置修改。"""
-        if not 0 <= index < len(self._tabs):
+        if self.tab_at(index) is None:
             return False
         controller = self.ctrlAt(index, SETTINGS_CONTROLLER_KEY)
         return bool(getattr(controller, 'isDirty', False))
@@ -309,13 +466,13 @@ class TabRegistry(QObject):
 
     def open_profiles(self) -> list[str]:
         """返回已打开 tab 的 profile 名称。"""
-        return [entry.profile for entry in self._tabs]
+        return [entry.key for entry in self._tabs if entry.kind == PROFILE_TAB]
 
     @Property(bool, notify=runningChanged)
     def anyRunning(self) -> bool:
-        """是否有任一 tab 正在运行。"""
+        """是否有任一 profile tab 正在运行。"""
         for entry in self._tabs:
-            if entry.session.run_control().is_running:
+            if entry.session is not None and entry.session.run_control().is_running:
                 return True
         return False
 
@@ -334,22 +491,26 @@ class TabRegistry(QObject):
 
         :param sequential: 是否顺序启动。
         """
-        if self._batch_mode or not self._tabs:
+        if self._batch_mode or not self._profile_indexes():
             return
         self._batch_mode = 'sequential' if sequential else 'parallel'
         self.batchModeChanged.emit()
         if sequential:
-            self._batch_queue = list(range(len(self._tabs)))
+            self._batch_queue = self._profile_indexes()
             self._start_next_in_queue()
             return
-        for index in range(len(self._tabs)):
+        for index in self._profile_indexes():
             runner = self.runCtrlAt(index)
             if runner is None:
                 continue
             try:
                 runner.start_all()
             except Exception:
-                logger.exception('批量启动失败：%s', self._tabs[index].profile)
+                logger.exception('批量启动失败：%s', self._tabs[index].key)
+
+    def _profile_indexes(self) -> list[int]:
+        """全部 profile tab 的索引。"""
+        return [index for index, entry in enumerate(self._tabs) if entry.kind == PROFILE_TAB]
 
     @Slot()
     def startAllSequential(self) -> None:
@@ -370,17 +531,18 @@ class TabRegistry(QObject):
             self.batchModeChanged.emit()
             return
         index = self._batch_queue.pop(0)
+        entry = self.tab_at(index)
         runner = self.runCtrlAt(index)
-        if runner is None:
+        if entry is None or entry.session is None or runner is None:
             self._start_next_in_queue()
             return
-        finished = getattr(self._tabs[index].session.run_control(), 'finished', None)
+        finished = getattr(entry.session.run_control(), 'finished', None)
         if finished is not None:
             finished.connect(lambda _result=None: self._start_next_in_queue())
         try:
             runner.start_all()
         except Exception:
-            logger.exception('批量启动失败：%s', self._tabs[index].profile)
+            logger.exception('批量启动失败：%s', entry.key)
             self._start_next_in_queue()
 
     @Slot()
@@ -399,26 +561,33 @@ class TabRegistry(QObject):
             try:
                 runner.stop()
             except Exception:
-                logger.exception('停止失败：%s', self._tabs[index].profile)
+                logger.exception('停止失败：%s', self._tabs[index].key)
         self._stop_all_busy = False
         self.batchModeChanged.emit()
 
     @Slot(result=str)
     def tabsJson(self) -> str:
         """tab 列表的 JSON 表示，供 QML 的 ``JSON.parse`` 使用。"""
-        return json.dumps(
-            [
-                {'index': index, 'configName': entry.profile, 'isActive': index == self._active}
-                for index, entry in enumerate(self._tabs)
-            ],
-            ensure_ascii=False,
-        )
+        entries = []
+        for index, entry in enumerate(self._tabs):
+            entries.append({
+                'index': index,
+                'kind': entry.kind,
+                'key': entry.key,
+                'title': entry.title,
+                'configName': entry.key if entry.kind == PROFILE_TAB else '',
+                'closable': entry.closable,
+                'isActive': index == self._active,
+                'pages': self.pages_of(entry),
+            })
+        return json.dumps(entries, ensure_ascii=False)
 
     @Slot(result=str)
     def allConfigsJson(self) -> str:
         """全部 profile 的 JSON 表示，带 tab 位置与运行状态。"""
-        opened = {entry.profile: index for index, entry in enumerate(self._tabs)}
-        running = {entry.profile: self._is_entry_running(index) for index, entry in enumerate(self._tabs)}
+        opened = {entry.key: index for index, entry in enumerate(self._tabs) if entry.kind == PROFILE_TAB}
+        running = {entry.key: self._is_entry_running(index)
+                   for index, entry in enumerate(self._tabs) if entry.kind == PROFILE_TAB}
         return json.dumps(
             [
                 {
@@ -433,17 +602,17 @@ class TabRegistry(QObject):
         )
 
     def _is_entry_running(self, index: int) -> bool:
-        """判断一个 tab 是否在运行。
+        """判断一个 profile tab 是否在运行。
 
         :param index: tab 索引。
         :returns: 是否运行中。
         """
-        controller = self._run_controllers.get(index)
-        if controller is not None:
-            return bool(controller.isRunning)
-        if 0 <= index < len(self._tabs):
-            return bool(self._tabs[index].session.run_control().is_running)
-        return False
+        entry = self.tab_at(index)
+        if entry is None or entry.session is None:
+            return False
+        if entry.run is not None:
+            return bool(entry.run.isRunning)
+        return bool(entry.session.run_control().is_running)
 
     @Slot(result=str)
     def availableConfigsJson(self) -> str:
@@ -461,13 +630,17 @@ class TabRegistry(QObject):
 
     @Slot(int)
     def requestCloseTab(self, index: int) -> None:
-        """请求关闭 tab；运行中则阻断，否则交给界面决定是否弹未保存确认。
+        """请求关闭 tab；运行中或不可关闭则阻断，否则交给界面决定是否弹未保存确认。
 
         :param index: tab 索引。
         """
-        if not 0 <= index < len(self._tabs):
+        entry = self.tab_at(index)
+        if entry is None:
             return
-        if self._tabs[index].session.run_control().is_running:
+        if not entry.closable:
+            self.closeTabBlocked.emit('该页面固定在 tab 栏中，无法关闭')
+            return
+        if entry.session is not None and entry.session.run_control().is_running:
             self.closeTabBlocked.emit('请先停止正在运行的任务')
             return
         self.readyToCloseTab.emit(index)

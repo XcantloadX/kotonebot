@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import KotonebotUi 1.0 as App
 
-// 单 tab 内容容器：SideNavigationBar + StackLayout（多页面切换）。
+// 单 tab 内容容器：SideNavigationBar（多页时）+ StackLayout（多页面切换）。
 // 页面来源由外壳注入（``pages``），控制器由 TabManager 按 tab 索引取；
 // 每个页面只拿到自己声明需要的初始属性（``props``），避免多余赋值告警。
 Item {
@@ -12,9 +12,9 @@ Item {
     property int index: 0
 
     property var pages: []
+    property var extraProps: ({})
     property var configManagerDialog: null
     property var scheduleManagerDialog: null
-    property string fullscreenMode: ""
 
     readonly property var _pageTitles: pages.map(function (p) { return p.title })
 
@@ -24,10 +24,9 @@ Item {
             logBridge: "log", produceCtrl: "produce", updateCtrl: "update",
             feedbackCtrl: "feedback", prefsCtrl: "preferences"
         }
-        const props = {
-            configManagerDialog: root.configManagerDialog,
-            scheduleManagerDialog: root.scheduleManagerDialog
-        }
+        const props = Object.assign({}, root.extraProps)
+        props.configManagerDialog = root.configManagerDialog
+        props.scheduleManagerDialog = root.scheduleManagerDialog
         for (const key in mapping) {
             try {
                 const ctrl = TabManager.ctrlAt(root.index, mapping[key])
@@ -57,7 +56,7 @@ Item {
             id: sideNav
             Layout.fillHeight: true
             Layout.preferredWidth: 200
-            visible: root.fullscreenMode === ""
+            visible: root.pages.length > 1
             model: root._pageTitles
 
             onCurrentChanging: function (index, previousIndex) {
@@ -68,7 +67,6 @@ Item {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.fullscreenMode === ""
             currentIndex: sideNav.currentIndex
 
             Repeater {

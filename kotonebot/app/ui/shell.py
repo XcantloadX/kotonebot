@@ -37,11 +37,8 @@ QML_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qml')
 FONT_FILE = os.path.join(QML_DIR, 'fonts', 'FluentSystemIcons-Regular.ttf')
 """图标字体文件。"""
 
-OVERVIEW_KEY = 'overview'
-"""总览页的页面键：它是 tab 栏里的固定页，不进入 tab 内左侧导航。"""
-
 PREFERENCES_KEY = 'preferences'
-"""偏好页的页面键：它由标题栏的偏好入口进入全屏模式，不进入左侧导航。"""
+"""偏好 tab 的 tab 键：它作为一个普通 tab 打开，不进入左侧导航。"""
 
 
 class ActiveTabRunControl(QObject):
@@ -252,27 +249,22 @@ class Shell(QObject):
 
     @Property(list, notify=changed)
     def pages(self) -> list[dict[str, str]]:
-        """tab 内的页面声明。"""
+        """全部页面声明，含 tab 级页面。"""
         return [self._page_entry(page) for page in self.manifest.pages]
 
-    @Property(list, notify=changed)
-    def tabPages(self) -> list[dict[str, str]]:
-        """tab 内左侧导航列出的页面（不含总览与偏好这类全局页）。"""
-        return [
-            self._page_entry(page)
-            for page in self.manifest.pages
-            if page.key not in (OVERVIEW_KEY, PREFERENCES_KEY)
-        ]
+    @Slot(str, result=str)
+    def pageSource(self, key: str) -> str:
+        """取一个页面的 QML 地址。
 
-    @Property(str, notify=changed)
-    def overviewSource(self) -> str:
-        """总览页的 QML 地址。"""
-        return self._page_source(OVERVIEW_KEY)
+        :param key: 页键。
+        :returns: 文件 URL；页键不存在时为空串。
+        """
+        return self._page_source(key)
 
-    @Property(str, notify=changed)
-    def preferencesSource(self) -> str:
-        """偏好页的 QML 地址。"""
-        return self._page_source(PREFERENCES_KEY)
+    @Slot()
+    def openPreferences(self) -> None:
+        """打开偏好 tab；已打开时切到它。"""
+        self.tabs.open_tab(PREFERENCES_KEY)
 
     @Property(str, constant=True)
     def iconPath(self) -> str:

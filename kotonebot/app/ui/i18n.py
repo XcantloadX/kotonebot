@@ -19,6 +19,7 @@ DEFAULTS: dict[str, str] = {
     'ui.unsaved.discard': '放弃并继续',
     'ui.unsaved.cancel': '取消',
     'ui.unsaved.action.closeWindow': '关闭窗口',
+    'ui.unsaved.action.closeTab': '关闭标签页',
     'ui.unsaved.closeDiscard': '放弃并继续',
     'ui.unsaved.closeSave': '保存并继续',
     'ui.close.runningHint': '当前仍在执行任务，确定要退出吗？退出将先停止任务。',

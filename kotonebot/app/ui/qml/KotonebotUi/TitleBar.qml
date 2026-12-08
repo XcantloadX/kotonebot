@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import KotonebotUi 1.0 as App
 
-// 主窗口标题栏：TabStrip + PageHeader（双模式）+ WindowControls。
+// 主窗口标题栏：TabStrip + WindowControls。
 Item {
     id: root
 
@@ -12,15 +12,7 @@ Item {
     readonly property int _tabH: 34
     height: _stripH + _tabH
 
-    readonly property int currentIndex: tabStrip.currentIndex
-    property string fullscreenMode: ""
-
-    function setCurrentIndex(index) {
-        tabStrip.currentIndex = index
-    }
-
-    signal settingsRequested()
-    signal backRequested()
+    signal preferencesRequested()
     signal minimizeRequested()
     signal closeRequested()
 
@@ -33,7 +25,7 @@ Item {
     Binding {
         target: (typeof tabBarBridge !== 'undefined' && tabBarBridge) ? tabBarBridge : null
         property: "tabInteractiveEnd"
-        value: root.fullscreenMode !== "" ? pageHeader.interactiveEnd : tabStrip.interactiveEnd
+        value: tabStrip.interactiveEnd
     }
 
     Connections {
@@ -44,9 +36,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: (root.fullscreenMode !== "" && !App.AppTheme.isSolid)
-            ? "transparent"
-            : App.AppTheme.titleBg
+        color: App.AppTheme.titleBg
     }
 
     ColumnLayout {
@@ -83,18 +73,8 @@ Item {
             TabStrip {
                 id: tabStrip
                 anchors.fill: parent
-                visible: root.fullscreenMode === ""
                 tabs: root._tabs
-                onSettingsRequested: root.settingsRequested()
-            }
-
-            PageHeader {
-                id: pageHeader
-                anchors.fill: parent
-                visible: root.fullscreenMode !== ""
-                title: Shell.appName
-                iconSource: Shell.iconPath
-                onBackRequested: root.backRequested()
+                onPreferencesRequested: root.preferencesRequested()
             }
         }
     }

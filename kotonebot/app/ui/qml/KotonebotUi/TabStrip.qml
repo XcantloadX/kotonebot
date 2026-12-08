@@ -3,14 +3,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import KotonebotUi 1.0 as App
 
-// 主窗口 tab 栏：应用图标、总览 tab、config tab 列表、+ 新建、☰ 配置管理、⚙ 偏好。
+// 主窗口 tab 栏：应用图标、通用 tab 列表、+ 新建、☰ 配置管理、⚙ 偏好。
+// tab 列表由 TabManager.tabsJson() 提供，页面 tab 与 profile tab 走同一套渲染。
 Item {
     id: root
 
-    property int currentIndex: 0
     property var tabs: []
 
-    signal settingsRequested()
+    signal preferencesRequested()
 
     // 供 TitleBar 同步给 Win32 hit-test：tab 按钮区右边界
     readonly property real interactiveEnd: interactiveRow.width + 4
@@ -46,71 +46,16 @@ Item {
             height: parent.height
             spacing: 2
 
-            // ── 总览 Tab（固定，不可关闭）───────────────────────
-            Item {
-                id: overviewTab
-                width: Math.min(240, Math.max(120, overviewLabel.implicitWidth + 24))
-                height: parent.height
-
-                HoverHandler { id: overviewHover }
-
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.currentIndex = 0
-                    onPressed: event => event.accepted = true
-                }
-
-                Item {
-                    anchors.fill: parent
-                    clip: true
-                    visible: root.currentIndex === 0
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        height: parent.height + radius
-                        radius: 6
-                        color: App.AppTheme.tabCardBg
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    anchors.leftMargin: 2
-                    anchors.rightMargin: 2
-                    visible: root.currentIndex !== 0 && overviewHover.hovered
-                    radius: 5
-                    color: App.AppTheme.hover
-                }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 6
-
-                    Label {
-                        id: overviewLabel
-                        Layout.fillWidth: true
-                        text: Tr.t("nav.overview")
-                        elide: Text.ElideRight
-                        font.pixelSize: 13
-                        font.weight: root.currentIndex === 0 ? Font.Medium : Font.Normal
-                        opacity: root.currentIndex === 0 ? 1.0 : 0.75
-                    }
-                }
-            }
-
-            // ── Config Tab 列表（动态，可关闭）──────────────────
             Repeater {
                 model: root.tabs
                 delegate: Item {
                     id: tabDelegate
 
-                    readonly property bool _isActive: modelData ? (!!modelData.isActive && root.currentIndex === 1) : false
-                    readonly property string _name: modelData ? (modelData.configName ?? "") : ""
+                    readonly property bool _active: modelData ? !!modelData.isActive : false
+                    readonly property string _title: modelData ? (modelData.title ?? "") : ""
+                    readonly property bool _closable: modelData ? modelData.closable === true : false
 
-                    width: Math.min(240, Math.max(120, tabLabel.implicitWidth + 48))
+                    width: Math.min(240, Math.max(120, tabLabel.implicitWidth + (_closable ? 48 : 24)))
                     height: parent.height
 
                     HoverHandler { id: tabHover }
@@ -118,11 +63,7 @@ Item {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
-                            if (modelData) {
-                                root.currentIndex = 1
-                                if (!modelData.isActive)
-                                    TabManager.setActiveTab(modelData.index)
-                            }
+                            if (modelData) TabManager.activateTab(modelData.index)
                         }
                         onPressed: event => event.accepted = true
                     }
@@ -130,7 +71,7 @@ Item {
                     Item {
                         anchors.fill: parent
                         clip: true
-                        visible: tabDelegate._isActive
+                        visible: tabDelegate._active
 
                         Rectangle {
                             anchors.left: parent.left
@@ -146,7 +87,7 @@ Item {
                         anchors.fill: parent
                         anchors.leftMargin: 2
                         anchors.rightMargin: 2
-                        visible: !tabDelegate._isActive && tabHover.hovered
+                        visible: !tabDelegate._active && tabHover.hovered
                         radius: 5
                         color: App.AppTheme.hover
                     }
@@ -160,17 +101,18 @@ Item {
                         Label {
                             id: tabLabel
                             Layout.fillWidth: true
-                            text: tabDelegate._name
+                            text: tabDelegate._title
                             elide: Text.ElideRight
                             font.pixelSize: 13
-                            font.weight: tabDelegate._isActive ? Font.Medium : Font.Normal
-                            opacity: tabDelegate._isActive ? 1.0 : 0.75
+                            font.weight: tabDelegate._active ? Font.Medium : Font.Normal
+                            opacity: tabDelegate._active ? 1.0 : 0.75
                         }
 
                         Rectangle {
                             Layout.preferredWidth: 20
                             Layout.preferredHeight: 20
                             Layout.alignment: Qt.AlignVCenter
+                            visible: tabDelegate._closable
                             radius: 4
                             color: tabCloseMouseArea.containsMouse ? App.AppTheme.hoverStrong : "transparent"
 
@@ -178,7 +120,7 @@ Item {
                                 anchors.centerIn: parent
                                 glyph: App.FluentIcons.dismiss_20_regular
                                 font.pixelSize: 9
-                                opacity: tabDelegate._isActive ? 0.9 : 0.6
+                                opacity: tabDelegate._active ? 0.9 : 0.6
                             }
 
                             MouseArea {
@@ -245,7 +187,7 @@ Item {
                             width: parent.width
                             text: modelData
                             onClicked: {
-                                TabManager.openTab(modelData)
+                                TabManager.openProfile(modelData)
                                 addTabPopup.close()
                             }
                         }
@@ -342,7 +284,7 @@ Item {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: root.settingsRequested()
+                onClicked: root.preferencesRequested()
                 onPressed: event => event.accepted = true
             }
         }

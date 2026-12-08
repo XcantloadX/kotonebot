@@ -23,9 +23,6 @@ ApplicationWindow {
     // ── Per-tab 数据模型 ────────────────────────────────────────
     property var tabList: []
     property int activeTabIndex: 0
-    property string fullscreenMode: ""  // "", "preferences"
-    property int _prevTitleBarIndex: 0
-    property bool allowImmediateClose: false
     property var activeSettingsCtrl: null
     property var activeProduceCtrl: null
 
@@ -34,27 +31,47 @@ ApplicationWindow {
         activeTabIndex = TabManager.activeTabIndex
         activeSettingsCtrl = TabManager.activeSettingsController
         activeProduceCtrl = TabManager.activeProduceController
-        if (tabList.length === 0) titleBar.setCurrentIndex(0)
-        else if (activeTabIndex >= 0) titleBar.setCurrentIndex(1)
     }
 
     function _onActiveTabChanged() {
         activeTabIndex = TabManager.activeTabIndex
         activeSettingsCtrl = TabManager.activeSettingsController
         activeProduceCtrl = TabManager.activeProduceController
-        if (activeTabIndex < 0) titleBar.setCurrentIndex(0)
-        else titleBar.setCurrentIndex(1)
     }
 
-    function enterFullscreenMode(mode) {
-        _prevTitleBarIndex = titleBar.currentIndex
-        titleBar.setCurrentIndex(1)
-        fullscreenMode = mode
+    // 非 controller 注入：清单 tab 的页面没有会话，属性从同名外壳对象与对话框里取。
+    function sharedProps(needed) {
+        const all = {
+            configManagerDialog: configManagerDialog,
+            scheduleManagerDialog: scheduleManagerDialog,
+            prefsCtrl: typeof PreferencesController !== 'undefined' ? PreferencesController : null
+        }
+        const picked = {}
+        const names = needed || []
+        for (let i = 0; i < names.length; i++) {
+            if (all[names[i]] !== undefined) picked[names[i]] = all[names[i]]
+        }
+        return picked
     }
 
-    function exitFullscreenMode() {
-        fullscreenMode = ""
-        titleBar.setCurrentIndex(_prevTitleBarIndex)
+    // tab 的页面条目：补上 QML 地址，并汇总各页声明的属性名。
+    function tabPages(tab) {
+        const entries = tab && tab.pages ? tab.pages : []
+        return entries.map(function (p) {
+            return { key: p.key, title: p.title, props: p.props, source: Shell.pageSource(p.key) }
+        })
+    }
+
+    function tabSharedProps(tab) {
+        const names = []
+        const entries = tab && tab.pages ? tab.pages : []
+        for (let i = 0; i < entries.length; i++) {
+            const props = entries[i].props || []
+            for (let j = 0; j < props.length; j++) {
+                if (names.indexOf(props[j]) < 0) names.push(props[j])
+            }
+        }
+        return root.sharedProps(names)
     }
 
     function minimizeWindow() {
@@ -72,6 +89,23 @@ ApplicationWindow {
         }
         unsavedDialog.ask(Tr.t("ui.unsaved.action.closeWindow"), function () {
             Shell.requestClose()
+        })
+    }
+
+    // 关闭 tab：该 tab 有未保存改动时先走确认流程。
+    function closeTabConfirmed(index) {
+        var sc = TabManager.settingsCtrlAt(index)
+        var pc = TabManager.produceCtrlAt(index)
+        var dirty = (sc && sc.isDirty()) || (pc && pc.isDirty())
+        if (!dirty) {
+            TabManager.closeTab(index)
+            return
+        }
+        unsavedDialog.ask(Tr.t("ui.unsaved.action.closeTab"), function () {
+            if (sc && sc.isDirty()) sc.save()
+            if (pc && pc.isDirty()) pc.save()
+            if ((sc && sc.isDirty()) || (pc && pc.isDirty())) return
+            TabManager.closeTab(index)
         })
     }
 
@@ -107,6 +141,8 @@ ApplicationWindow {
         target: TabManager
         function onTabsChanged() { root._onTabsChanged() }
         function onActiveTabChanged() { root._onActiveTabChanged() }
+        function onReadyToCloseTab(index) { root.closeTabConfirmed(index) }
+        function onCloseTabBlocked(reason) { Notice.show("error", reason) }
     }
 
     // ── Splash（启动时显示）─────────────────────────────────────
@@ -147,9 +183,7 @@ ApplicationWindow {
         TitleBar {
             id: titleBar
             Layout.fillWidth: true
-            fullscreenMode: root.fullscreenMode
-            onSettingsRequested: root.enterFullscreenMode("preferences")
-            onBackRequested: root.exitFullscreenMode()
+            onPreferencesRequested: Shell.openPreferences()
             onMinimizeRequested: root.minimizeWindow()
             onCloseRequested: root.requestAppClose()
         }
@@ -157,52 +191,37 @@ ApplicationWindow {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: titleBar.currentIndex
+            currentIndex: root.activeTabIndex
 
-            // ── index 0: 总览页 ──────────────────────────────────
-            Loader {
-                id: overviewLoader
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                function load() {
-                    setSource(Shell.overviewSource, {
-                        configManagerDialog: configManagerDialog,
-                        scheduleManagerDialog: scheduleManagerDialog
-                    })
-                }
-                Component.onCompleted: load()
-            }
+            Repeater {
+                model: root.tabList
 
-            // ── index 1: per-tab 内容区 ──────────────────────────
-            Item {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
+                delegate: Item {
+                    id: tabSlot
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
 
-                StackLayout {
-                    anchors.fill: parent
-                    currentIndex: root.activeTabIndex
+                    // 每个 tab 都装同一个内容容器；tab 只决定标题与页面集合，
+                    // 页面多少由清单声明，单页 tab 自动不显示左侧导航。
+                    Loader {
+                        id: tabContentLoader
+                        anchors.fill: parent
 
-                    Repeater {
-                        model: root.tabList
-                        delegate: TabContent {
-                            required property int index
-                            pages: Shell.tabPages
-                            configManagerDialog: configManagerDialog
-                            scheduleManagerDialog: scheduleManagerDialog
-                            fullscreenMode: root.fullscreenMode
+                        function load() {
+                            if (!tabSlot.modelData) return
+                            const pages = root.tabPages(tabSlot.modelData)
+                            setSource("KotonebotUi/TabContent.qml", {
+                                index: tabSlot.modelData.index,
+                                pages: pages,
+                                extraProps: root.tabSharedProps(tabSlot.modelData),
+                                configManagerDialog: configManagerDialog,
+                                scheduleManagerDialog: scheduleManagerDialog
+                            })
                         }
-                    }
-                }
 
-                // ── 全屏模式覆盖层 ─────────────────────────────
-                Loader {
-                    id: preferencesLoader
-                    anchors.fill: parent
-                    visible: root.fullscreenMode === "preferences"
-                    function load() {
-                        setSource(Shell.preferencesSource, { prefsCtrl: PreferencesController })
+                        Component.onCompleted: load()
                     }
-                    Component.onCompleted: load()
                 }
             }
         }

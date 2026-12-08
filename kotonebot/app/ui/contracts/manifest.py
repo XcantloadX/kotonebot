@@ -27,16 +27,34 @@ REQUIRED_FIELDS = (
 
 @dataclass(frozen=True)
 class ShellPage:
-    """挂在 tab 内的一个应用页面。"""
+    """一个应用页面。"""
 
     key: str
-    """页键，导航以此为准。"""
+    """页键，导航与 tab 都以它引用页面。"""
     title_key: str
     """页标题文案键。"""
     source: str
     """QML 文件的绝对路径。"""
     props: tuple[str, ...] = ()
     """该页需要注入的初始属性名：控制器键（``runCtrl`` 等）与对话框（``configManagerDialog`` 等）。"""
+
+
+@dataclass(frozen=True)
+class ShellTab:
+    """tab 栏里的一个 tab：标题 + 一组有序页面。"""
+
+    key: str
+    """tab 键。"""
+    title_key: str = ''
+    """tab 标题文案键；``per_profile`` 的 tab 不用它，标题取 profile 名。"""
+    pages: tuple[str, ...] = ()
+    """该 tab 展示的页面键，按顺序。"""
+    closable: bool = True
+    """能否被关闭。"""
+    pinned: bool = False
+    """启动时就存在，且不可关闭。"""
+    per_profile: bool = False
+    """每个 profile 各实例化一个 tab（此时 ``key`` / ``title_key`` 只作标识）。"""
 
 
 @dataclass(frozen=True)
@@ -90,7 +108,9 @@ class ShellManifest:
     tasks: TaskViewSource
     """任务数据来源。"""
     pages: tuple[ShellPage, ...] = ()
-    """tab 内的应用页面。"""
+    """应用的全部页面。"""
+    tabs: tuple[ShellTab, ...] = ()
+    """tab 栏的全部 tab；其中最多一个 ``per_profile``，作为 profile tab 的模板。"""
     settings_sections: tuple[SettingsSection, ...] = ()
     """设置页的应用分节。"""
     schedule_store: ScheduleStore | None = None
@@ -119,6 +139,24 @@ class ShellManifest:
         if len(set(page_keys)) != len(page_keys):
             duplicated = sorted({key for key in page_keys if page_keys.count(key) > 1})
             raise ValueError(f'页面键重复：{", ".join(duplicated)}')
+
+        known_pages = set(page_keys)
+        tab_keys = [tab.key for tab in self.tabs]
+        if len(set(tab_keys)) != len(tab_keys):
+            duplicated = sorted({key for key in tab_keys if tab_keys.count(key) > 1})
+            raise ValueError(f'tab 键重复：{", ".join(duplicated)}')
+        if sum(1 for tab in self.tabs if tab.per_profile) > 1:
+            raise ValueError('清单里最多只能有一个 per_profile tab。')
+        for tab in self.tabs:
+            if not tab.pages:
+                raise ValueError(f'tab 未声明任何页面：{tab.key}')
+            if tab.pinned and tab.per_profile:
+                raise ValueError(f'per_profile tab 不能固定：{tab.key}')
+            if not tab.per_profile and not tab.title_key:
+                raise ValueError(f'tab 缺少标题文案键：{tab.key}')
+            for key in tab.pages:
+                if key not in known_pages:
+                    raise ValueError(f'tab {tab.key} 引用了不存在的页面：{key}')
 
         section_keys = [section.key for section in self.settings_sections]
         if len(set(section_keys)) != len(section_keys):
