@@ -54,8 +54,11 @@ Item {
                     readonly property bool _active: modelData ? !!modelData.isActive : false
                     readonly property string _title: modelData ? (modelData.title ?? "") : ""
                     readonly property bool _closable: modelData ? modelData.closable === true : false
+                    readonly property string _icon: modelData && modelData.icon
+                        ? (App.FluentIcons[modelData.icon] ?? "") : ""
 
-                    width: Math.min(240, Math.max(120, tabLabel.implicitWidth + (_closable ? 48 : 24)))
+                    width: Math.min(240, Math.max(120,
+                        tabLabel.implicitWidth + (_closable ? 48 : 24) + (_icon !== "" ? 22 : 0)))
                     height: parent.height
 
                     HoverHandler { id: tabHover }
@@ -97,6 +100,15 @@ Item {
                         anchors.leftMargin: 12
                         anchors.rightMargin: 6
                         spacing: 4
+
+                        FluentIcon {
+                            glyph: tabDelegate._icon
+                            Layout.preferredWidth: 16
+                            Layout.alignment: Qt.AlignVCenter
+                            font.pixelSize: 13
+                            visible: tabDelegate._icon !== ""
+                            opacity: tabDelegate._active ? 0.9 : 0.6
+                        }
 
                         Label {
                             id: tabLabel

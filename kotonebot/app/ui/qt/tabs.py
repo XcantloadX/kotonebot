@@ -575,6 +575,7 @@ class TabRegistry(QObject):
                 'kind': entry.kind,
                 'key': entry.key,
                 'title': entry.title,
+                'icon': entry.tab.icon if entry.tab is not None else '',
                 'configName': entry.key if entry.kind == PROFILE_TAB else '',
                 'closable': entry.closable,
                 'isActive': index == self._active,

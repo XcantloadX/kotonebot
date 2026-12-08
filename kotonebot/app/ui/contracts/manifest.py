@@ -41,12 +41,14 @@ class ShellPage:
 
 @dataclass(frozen=True)
 class ShellTab:
-    """tab 栏里的一个 tab：标题 + 一组有序页面。"""
+    """tab 栏里的一个 tab：图标 + 标题 + 一组有序页面。"""
 
     key: str
     """tab 键。"""
     title_key: str = ''
     """tab 标题文案键；``per_profile`` 的 tab 不用它，标题取 profile 名。"""
+    icon: str = ''
+    """tab 图标：``FluentIcons`` 里的图标名；留空则不显示图标。"""
     pages: tuple[str, ...] = ()
     """该 tab 展示的页面键，按顺序。"""
     closable: bool = True
