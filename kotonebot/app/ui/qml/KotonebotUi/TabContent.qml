@@ -9,7 +9,7 @@ import KotonebotUi 1.0 as App
 Item {
     id: root
 
-    property int index: 0
+    property string tabKey: ""
 
     property var pages: []
     property var extraProps: ({})
@@ -29,7 +29,7 @@ Item {
         props.scheduleManagerDialog = root.scheduleManagerDialog
         for (const key in mapping) {
             try {
-                const ctrl = TabManager.ctrlAt(root.index, mapping[key])
+                const ctrl = TabManager.ctrlAtKey(root.tabKey, mapping[key])
                 if (ctrl) props[key] = ctrl
             } catch (e) {}
         }
@@ -73,17 +73,33 @@ Item {
                 model: root.pages
 
                 delegate: Item {
+                    id: pageSlot
                     required property var modelData
+                    required property int index
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
+                    // 只实例化当前可见的页；页被访问过一次后保持加载（切回时不再重建），
+                    // 这样新建 tab 的代价只等于「首页」而不是全部页面。
                     Loader {
+                        id: pageLoader
                         anchors.fill: parent
+                        property bool everLoaded: false
+                        active: sideNav.currentIndex === pageSlot.index || everLoaded
+
                         function load() {
+                            if (everLoaded) return
                             if (!modelData || !modelData.source) return
+                            everLoaded = true
                             setSource(modelData.source, root.controllerProps(modelData.props))
                         }
-                        Component.onCompleted: load()
+
+                        onActiveChanged: {
+                            if (active) load()
+                        }
+                        Component.onCompleted: {
+                            if (active) load()
+                        }
                     }
                 }
             }

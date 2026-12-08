@@ -21,13 +21,71 @@ ApplicationWindow {
         : Qt.Window
 
     // ── Per-tab 数据模型 ────────────────────────────────────────
-    property var tabList: []
+    // 用 ListModel 做增量更新：打开/关闭一个 tab 只增删它自己那一行，已有
+    // tab 的槽位不会被销毁重建。此前用 var 数组整体替换，每次增删都会把所有
+    // tab 的页面重新实例化（成本随已打开 tab 数线性增长）。
+    ListModel { id: tabModel }
+
     property int activeTabIndex: 0
     property var activeSettingsCtrl: null
     property var activeProduceCtrl: null
 
+    function _tabRow(tab) {
+        return {
+            tabKey: tab.key || '',
+            kind: tab.kind || '',
+            title: tab.title || '',
+            icon: tab.icon || '',
+            closable: tab.closable === true,
+            isActive: tab.isActive === true,
+            pagesJson: JSON.stringify(tab.pages || [])
+        }
+    }
+
+    function _rebuildTabs(rows) {
+        tabModel.clear()
+        for (var i = 0; i < rows.length; ++i) tabModel.append(_tabRow(rows[i]))
+    }
+
+    function _updateTabRow(index, tab) {
+        var row = tabModel.get(index)
+        if (!row) return
+        if (row.title !== (tab.title || '')) tabModel.setProperty(index, 'title', tab.title || '')
+        if (row.isActive !== (tab.isActive === true)) tabModel.setProperty(index, 'isActive', tab.isActive === true)
+    }
+
+    function _rowIdMatches(row, tab) {
+        return row.tabKey === (tab.key || '') && row.kind === (tab.kind || '')
+    }
+
     function _onTabsChanged() {
-        tabList = JSON.parse(TabManager.tabsJson())
+        var rows = JSON.parse(TabManager.tabsJson())
+        var count = tabModel.count
+
+        // 用「公共前缀 + 公共后缀」定位增删区间：只动变化的那几行，
+        // 其余 tab 的槽位与页面原样保留。增删交叠时退化为整表重建。
+        var prefix = 0
+        while (prefix < count && prefix < rows.length && _rowIdMatches(tabModel.get(prefix), rows[prefix])) ++prefix
+        var suffix = 0
+        while (suffix < count - prefix && suffix < rows.length - prefix &&
+               _rowIdMatches(tabModel.get(count - 1 - suffix), rows[rows.length - 1 - suffix])) ++suffix
+
+        var removed = count - prefix - suffix
+        var inserted = rows.length - prefix - suffix
+
+        if (removed === 0) {
+            for (var i = prefix; i < rows.length - suffix; ++i) tabModel.insert(i, _tabRow(rows[i]))
+        } else if (inserted === 0) {
+            for (var i = prefix + removed - 1; i >= prefix; --i) tabModel.remove(i)
+        } else if (removed !== inserted) {
+            _rebuildTabs(rows)
+            return
+        } else {
+            for (var i = prefix; i < prefix + inserted; ++i) tabModel.set(i, _tabRow(rows[i]))
+        }
+
+        for (var i = 0; i < rows.length; ++i) _updateTabRow(i, rows[i])
+
         activeTabIndex = TabManager.activeTabIndex
         activeSettingsCtrl = TabManager.activeSettingsController
         activeProduceCtrl = TabManager.activeProduceController
@@ -55,16 +113,16 @@ ApplicationWindow {
     }
 
     // tab 的页面条目：补上 QML 地址，并汇总各页声明的属性名。
-    function tabPages(tab) {
-        const entries = tab && tab.pages ? tab.pages : []
+    function tabPages(row) {
+        const entries = row ? JSON.parse(row.pagesJson || '[]') : []
         return entries.map(function (p) {
             return { key: p.key, title: p.title, props: p.props, source: Shell.pageSource(p.key) }
         })
     }
 
-    function tabSharedProps(tab) {
+    function tabSharedProps(row) {
         const names = []
-        const entries = tab && tab.pages ? tab.pages : []
+        const entries = row ? JSON.parse(row.pagesJson || '[]') : []
         for (let i = 0; i < entries.length; i++) {
             const props = entries[i].props || []
             for (let j = 0; j < props.length; j++) {
@@ -111,7 +169,7 @@ ApplicationWindow {
 
     // ── 未保存更改守卫（页面/窗口切换前确认）───────────────────
     function anyDirty() {
-        for (var i = 0; i < tabList.length; i++) {
+        for (var i = 0; i < tabModel.count; i++) {
             var sc = TabManager.settingsCtrlAt(i)
             var pc = TabManager.produceCtrlAt(i)
             if ((sc && sc.isDirty()) || (pc && pc.isDirty())) return true
@@ -120,7 +178,7 @@ ApplicationWindow {
     }
 
     function saveAllDirty() {
-        for (var i = 0; i < tabList.length; i++) {
+        for (var i = 0; i < tabModel.count; i++) {
             var sc = TabManager.settingsCtrlAt(i)
             var pc = TabManager.produceCtrlAt(i)
             if (sc && sc.isDirty()) sc.save()
@@ -129,7 +187,7 @@ ApplicationWindow {
     }
 
     function discardAllDirty() {
-        for (var i = 0; i < tabList.length; i++) {
+        for (var i = 0; i < tabModel.count; i++) {
             var sc = TabManager.settingsCtrlAt(i)
             var pc = TabManager.produceCtrlAt(i)
             if (sc && sc.isDirty()) sc.discard()
@@ -194,33 +252,45 @@ ApplicationWindow {
             currentIndex: root.activeTabIndex
 
             Repeater {
-                model: root.tabList
+                model: tabModel
 
                 delegate: Item {
                     id: tabSlot
-                    required property var modelData
+                    required property int index
+                    required property string tabKey
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
                     // 每个 tab 都装同一个内容容器；tab 只决定标题与页面集合，
                     // 页面多少由清单声明，单页 tab 自动不显示左侧导航。
+                    // 内容按 tab 标识（tabKey）缓存：行被增删导致 index 变化时，
+                    // 只有真的换了 tab 才重新加载。
                     Loader {
                         id: tabContentLoader
                         anchors.fill: parent
+                        property string loadedKey: ""
 
                         function load() {
-                            if (!tabSlot.modelData) return
-                            const pages = root.tabPages(tabSlot.modelData)
+                            var row = tabModel.get(tabSlot.index)
+                            if (!row || !row.tabKey) return
+                            if (row.tabKey === loadedKey) return
+                            loadedKey = row.tabKey
                             setSource("KotonebotUi/TabContent.qml", {
-                                index: tabSlot.modelData.index,
-                                pages: pages,
-                                extraProps: root.tabSharedProps(tabSlot.modelData),
+                                tabKey: row.tabKey,
+                                pages: root.tabPages(row),
+                                extraProps: root.tabSharedProps(row),
                                 configManagerDialog: configManagerDialog,
                                 scheduleManagerDialog: scheduleManagerDialog
                             })
                         }
 
                         Component.onCompleted: load()
+                    }
+
+                    // 行被增删导致 index 变化时，只有真的换了 tab 才重新加载
+                    Connections {
+                        target: tabSlot
+                        function onIndexChanged() { tabContentLoader.load() }
                     }
                 }
             }

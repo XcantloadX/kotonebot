@@ -426,6 +426,49 @@ class TabRegistry(QObject):
             entry.run = entry.run_controller(self)
         return entry.run
 
+    def entry_by_key(self, tab_key: str) -> TabEntry | None:
+        """按 tab 标识取 tab；标识是 profile 名称或清单 tab 的键。
+
+        索引会随 tab 增删变化，标识不会。界面按标识取内容与控制器，才能在
+        打开/关闭其它 tab 时不失效。
+
+        :param tab_key: tab 标识。
+        :returns: 对应 tab，不存在时为 None。
+        """
+        for entry in self._tabs:
+            if entry.key == tab_key:
+                return entry
+        return None
+
+    @Slot(str, str, result=QObject)
+    def ctrlAtKey(self, tab_key: str, key: str) -> QObject | None:
+        """按 tab 标识取该 tab 内应用注册的控制器。
+
+        :param tab_key: tab 标识。
+        :param key: 控制器键。
+        :returns: 控制器对象，不存在时为 None。
+        """
+        entry = self.entry_by_key(tab_key)
+        if entry is None or entry.session is None:
+            return None
+        if key not in entry.controllers:
+            entry.controllers[key] = self._session_controller(entry, key)
+        return entry.controllers.get(key)
+
+    @Slot(str, result=QObject)
+    def runCtrlAtKey(self, tab_key: str) -> QObject | None:
+        """按 tab 标识取该 tab 的运行控制面。
+
+        :param tab_key: tab 标识。
+        :returns: 运行控制面，不存在时为 None。
+        """
+        entry = self.entry_by_key(tab_key)
+        if entry is None or entry.session is None:
+            return None
+        if entry.run is None:
+            entry.run = entry.run_controller(self)
+        return entry.run
+
     @Slot(int, result=bool)
     def hasUnsavedChanges(self, index: int) -> bool:
         """该 tab 是否有未保存的配置修改。"""
