@@ -1,7 +1,6 @@
 """配置档案与偏好的界面侧控制器。"""
 
 import logging
-from typing import Any
 
 from PySide6.QtCore import QObject, Property, Signal, Slot
 
@@ -117,100 +116,3 @@ class AppearanceController(QObject):
     def refresh(self) -> None:
         """配置改动后通知 QML。"""
         self.changed.emit()
-
-
-class PreferencesController(QObject):
-    """共享偏好的读写。
-
-    字段路径直接落在共享偏好模型上，外壳不额外维护状态，也不写入模型未声明的键。
-    """
-
-    changed = Signal()
-
-    def __init__(self, adapter: ConfigAdapter, parent: QObject | None = None) -> None:
-        """
-        :param adapter: 配置档案适配器。
-        :param parent: 父对象。
-        """
-        super().__init__(parent)
-        self._adapter = adapter
-
-    def shared(self) -> Any:
-        """当前共享偏好模型。"""
-        return self._adapter.read_shared()
-
-    def get(self, path: str) -> Any:
-        """按点分路径读取。
-
-        :param path: 形如 ``interface.language`` 的路径。
-        """
-        value: Any = self.shared()
-        for part in path.split('.'):
-            value = getattr(value, part, None)
-        return value
-
-    def put(self, path: str, value: Any) -> None:
-        """按点分路径写入并落盘。
-
-        :param path: 形如 ``interface.language`` 的路径。
-        :param value: 新值。
-        :raises KeyError: 路径中间节点不存在时抛出。
-        """
-        shared = self.shared()
-        parts = path.split('.')
-        target: Any = shared
-        for part in parts[:-1]:
-            target = getattr(target, part)
-        setattr(target, parts[-1], value)
-        self._adapter.write_shared(shared)
-        self.changed.emit()
-
-    @Property(str, notify=changed)
-    def language(self) -> str:
-        """界面语言。"""
-        return str(self.get('interface.language') or 'auto')
-
-    @Slot(str)
-    def setLanguage(self, value: str) -> None:
-        """设置界面语言。"""
-        self.put('interface.language', value)
-
-    @Property(str, notify=changed)
-    def colorScheme(self) -> str:
-        """配色方案。"""
-        return str(self.get('interface.color_scheme') or 'auto')
-
-    @Slot(str)
-    def setColorScheme(self, value: str) -> None:
-        """设置配色方案。"""
-        self.put('interface.color_scheme', value)
-
-    @Property(str, notify=changed)
-    def windowStyle(self) -> str:
-        """窗口背景样式。"""
-        return str(self.get('interface.window_style') or '')
-
-    @Slot(str)
-    def setWindowStyle(self, value: str) -> None:
-        """设置窗口背景样式。"""
-        self.put('interface.window_style', value)
-
-    @Property(bool, notify=changed)
-    def systemNotification(self) -> bool:
-        """系统通知开关。"""
-        return bool(self.get('notify.system'))
-
-    @Slot(bool)
-    def setSystemNotification(self, value: bool) -> None:
-        """设置系统通知开关。"""
-        self.put('notify.system', value)
-
-    @Property(bool, notify=changed)
-    def sentryEnabled(self) -> bool:
-        """错误上报开关。"""
-        return bool(self.get('telemetry.sentry'))
-
-    @Slot(bool)
-    def setSentryEnabled(self, value: bool) -> None:
-        """设置错误上报开关。"""
-        self.put('telemetry.sentry', value)

@@ -72,6 +72,48 @@ class SettingsSection:
 
 
 @dataclass(frozen=True)
+class AboutLink:
+    """关于页里的一个外链。"""
+
+    label: str
+    """链接文案。"""
+    href: str
+    """链接地址。"""
+
+
+@dataclass(frozen=True)
+class AboutInfoLine:
+    """关于页里的一行附加信息。
+
+    取值优先级：清单声明的 ``value``；否则从应用注入的全局对象 ``context``
+    的 ``attr`` 属性读取；两者都为空时展示 ``fallback``，``fallback`` 也为空则整行省略。
+    """
+
+    label: str
+    """行标题，如 ``游戏数据``。"""
+    context: str = ''
+    """额外全局对象名（``extra_contexts`` 的键）；留空表示使用静态 ``value``。"""
+    attr: str = ''
+    """从全局对象读取的属性名。"""
+    value: str = ''
+    """静态信息值；``context`` 留空时生效。"""
+    fallback: str = ''
+    """取值为空时的兜底文案，如 ``未安装``。"""
+
+
+@dataclass(frozen=True)
+class PreferenceSection:
+    """偏好页里由应用提供的一个分节。"""
+
+    key: str
+    """分节键。"""
+    source: str
+    """分节 QML 文件的绝对路径。"""
+    props: tuple[str, ...] = ()
+    """分节需要注入的初始属性名。"""
+
+
+@dataclass(frozen=True)
 class BootStage:
     """启动流水线的一个阶段。"""
 
@@ -115,6 +157,12 @@ class ShellManifest:
     """tab 栏的全部 tab；其中最多一个 ``per_profile``，作为 profile tab 的模板。"""
     settings_sections: tuple[SettingsSection, ...] = ()
     """设置页的应用分节。"""
+    preference_sections: tuple[PreferenceSection, ...] = ()
+    """偏好页里由应用提供的分节。"""
+    about_links: tuple[AboutLink, ...] = ()
+    """关于页展示的外链列表。"""
+    about_info_lines: tuple[AboutInfoLine, ...] = ()
+    """关于页展示的附加信息行。"""
     schedule_store: ScheduleStore | None = None
     """定时条目读写面。"""
     schedule_target: ScheduleTarget | None = None
@@ -131,6 +179,10 @@ class ShellManifest:
     """声明支持的界面语言。"""
     extra_contexts: 'dict[str, object]' = field(default_factory=dict)
     """应用额外注册给 QML 的全局对象，名称到对象。"""
+    preferences_controller: object | None = None
+    """应用偏好控制器；外壳仅按不透明对象投影给 QML。"""
+    telemetry_consent_enabled: 'Callable[[], bool] | None' = None
+    """是否允许外壳询问遥测同意；``None`` 表示从不询问。"""
 
     def __post_init__(self) -> None:
         for name in REQUIRED_FIELDS:
@@ -164,6 +216,11 @@ class ShellManifest:
         if len(set(section_keys)) != len(section_keys):
             duplicated = sorted({key for key in section_keys if section_keys.count(key) > 1})
             raise ValueError(f'设置分节键重复：{", ".join(duplicated)}')
+
+        preference_keys = [section.key for section in self.preference_sections]
+        if len(set(preference_keys)) != len(preference_keys):
+            duplicated = sorted({key for key in preference_keys if preference_keys.count(key) > 1})
+            raise ValueError(f'偏好分节键重复：{", ".join(duplicated)}')
 
         if (self.schedule_store is None) != (self.schedule_target is None):
             raise ValueError('schedule_store 与 schedule_target 必须同时提供或同时省略。')

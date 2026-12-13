@@ -1,5 +1,6 @@
 """外壳装配入口。应用的唯一入口是 :func:`run`。"""
 
+import json
 import logging
 import os
 import sys
@@ -19,11 +20,10 @@ from .launch import TaskLauncher
 from .platform import window
 from .qt.boot import BootPipeline
 from .qt.bridges import GeometryBridge, WindowBridge
-from .qt.config import AppearanceController, ConfigManager, PreferencesController
+from .qt.config import AppearanceController, ConfigManager
 from .qt.logging import LogRouter
 from .qt.modal import ModalController, NoticeController
 from .qt.progress import ProgressBridge
-from .qt.run import RunController
 from .qt.schedule import ScheduleController, ScheduleTicker
 from .qt.tabs import TabRegistry
 from .qt.tasks import TaskController
@@ -120,8 +120,12 @@ class Shell(QObject):
         self._close_allowed = False
         self.manifest = manifest
         """应用清单。"""
+        preferences_controller = manifest.preferences_controller
+        if isinstance(preferences_controller, QObject) and preferences_controller.parent() is None:
+            preferences_controller.setParent(self)
         self.texts = manifest.texts
         """文案解析器。"""
+        self._telemetry_state: tuple[bool, bool, bool, bool] | None = None
         self.hub = ProgressHub()
         """进度事件总线。"""
         self.log_router = LogRouter()
@@ -149,7 +153,6 @@ class Shell(QObject):
         self.modal = ModalController(self)
         self.notice = NoticeController(self)
         self.config_manager = ConfigManager(manifest.profiles, self)
-        self.preferences = PreferencesController(manifest.profiles, self)
         self.appearance = AppearanceController(manifest.appearance, self)
         self.text = TextBridge(self.texts, self)
         self.run_control = ActiveTabRunControl(self.tabs)
@@ -271,6 +274,129 @@ class Shell(QObject):
         """窗口图标的 QML 地址。"""
         return 'file:///' + self.manifest.icon_path.replace(os.sep, '/').lstrip('/')
 
+    @Property(QObject, constant=True)
+    def preferencesCtrl(self) -> QObject | None:
+        """应用注入的不透明偏好控制器。"""
+        return self.manifest.preferences_controller
+
+    def _load_telemetry(self) -> None:
+        """惰性读取遥测同意状态；配置损坏时按不询问、不上报缓存。"""
+        if self._telemetry_state is not None:
+            return
+        try:
+            shared = self.manifest.profiles.read_shared()
+            telemetry = getattr(shared, 'telemetry', None)
+            sentry = getattr(telemetry, 'sentry', None) is True
+            screenshot = getattr(telemetry, 'upload_screenshot', None) is True
+            statics = getattr(telemetry, 'statics', None) is True
+            pending = any(
+                getattr(telemetry, attr, None) is None
+                for attr in ('sentry', 'upload_screenshot', 'statics')
+            )
+            consent_enabled = self.manifest.telemetry_consent_enabled
+            required = pending and bool(consent_enabled and consent_enabled())
+            self._telemetry_state = (required, sentry, screenshot, statics)
+        except Exception:
+            logger.warning('读取遥测同意配置失败；按不询问、不上报处理。', exc_info=True)
+            self._telemetry_state = (False, False, False, False)
+
+    @Property(bool, notify=changed)
+    def telemetryConsentRequired(self) -> bool:
+        """是否需要首次询问遥测同意。"""
+        self._load_telemetry()
+        return self._telemetry_state[0]
+
+    @Property(bool, notify=changed)
+    def sentryEnabled(self) -> bool:
+        """错误上报开关当前值。"""
+        self._load_telemetry()
+        return self._telemetry_state[1]
+
+    @Property(bool, notify=changed)
+    def screenshotEnabled(self) -> bool:
+        """错误截图上传开关当前值。"""
+        self._load_telemetry()
+        return self._telemetry_state[2]
+
+    @Property(bool, notify=changed)
+    def staticsEnabled(self) -> bool:
+        """匿名统计开关当前值。"""
+        self._load_telemetry()
+        return self._telemetry_state[3]
+
+    @Slot(bool, bool, bool)
+    def setTelemetryConsent(self, sentry: bool, screenshot: bool, statics: bool) -> None:
+        """写入遥测同意的三个开关，并清除待询问状态。"""
+        try:
+            shared = self.manifest.profiles.read_shared()
+            telemetry = getattr(shared, 'telemetry', None)
+            if telemetry is not None:
+                telemetry.sentry = bool(sentry)
+                telemetry.upload_screenshot = bool(screenshot)
+                telemetry.statics = bool(statics)
+                self.manifest.profiles.write_shared(shared)
+        except Exception:
+            logger.warning('写入遥测同意配置失败。', exc_info=True)
+            return
+        self._telemetry_state = (False, bool(sentry), bool(screenshot), bool(statics))
+        self.changed.emit()
+
+    @Property(str, constant=True)
+    def aboutLinksJson(self) -> str:
+        """关于页展示的外链列表（JSON）。"""
+        return json.dumps(
+            [{'label': link.label, 'href': link.href} for link in self.manifest.about_links],
+            ensure_ascii=False,
+        )
+
+    @Property(str, notify=changed)
+    def aboutInfoLinesJson(self) -> str:
+        """关于页展示的附加信息行（JSON）；取值在外壳侧解析，QML 不直接接触应用全局对象。"""
+        lines: list[dict[str, str]] = []
+        for line in self.manifest.about_info_lines:
+            value = line.value
+            if line.context:
+                owner = self.manifest.extra_contexts.get(line.context)
+                if owner is not None and line.attr:
+                    try:
+                        value = str(getattr(owner, line.attr) or '')
+                    except Exception:  # noqa: BLE001
+                        value = ''
+            if not value:
+                value = line.fallback
+            if not value:
+                continue
+            lines.append({'label': line.label, 'value': value})
+        return json.dumps(lines, ensure_ascii=False)
+
+    @Property(str, constant=True)
+    def preferenceSectionsJson(self) -> str:
+        """偏好页里由应用提供的分节（JSON）。"""
+        sections = [
+            {
+                'key': section.key,
+                'source': self._source_url(section.source),
+                'props': list(section.props),
+            }
+            for section in self.manifest.preference_sections
+        ]
+        return json.dumps(sections, ensure_ascii=False)
+
+    @Property(str, constant=True)
+    def languageOptionsJson(self) -> str:
+        """界面语言选项（JSON）：``auto`` 加清单声明的语言集。"""
+        options: list[dict[str, str]] = [
+            {'label': self.texts.resolve('preferences.language.auto'), 'value': 'auto'}
+        ]
+        for language in self.manifest.languages:
+            if language and language != 'auto':
+                key = f'language.{language}'
+                label = self.texts.resolve(key)
+                if label == key:
+                    label = language
+                options.append({'label': label, 'value': language})
+        return json.dumps(options, ensure_ascii=False)
+
     @Property(str, constant=True)
     def splashSource(self) -> str:
         """应用自带启动画面的 QML 地址；留空表示用外壳默认画面。"""
@@ -325,7 +451,6 @@ class Shell(QObject):
             'Modal': self.modal,
             'Notice': self.notice,
             'ConfigManager': self.config_manager,
-            'Preferences': self.preferences,
             'Appearance': self.appearance,
             'Tasks': self.tasks,
             'maxHoverBridge': self.max_hover_bridge,

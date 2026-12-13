@@ -26,7 +26,7 @@ ApplicationWindow {
     // tab 的页面重新实例化（成本随已打开 tab 数线性增长）。
     ListModel { id: tabModel }
 
-    property int activeTabIndex: 0
+    property int currentPageIndex: 0
     property var activeSettingsCtrl: null
     property var activeProduceCtrl: null
 
@@ -86,13 +86,13 @@ ApplicationWindow {
 
         for (var i = 0; i < rows.length; ++i) _updateTabRow(i, rows[i])
 
-        activeTabIndex = TabManager.activeTabIndex
+        currentPageIndex = TabManager.activeIndex
         activeSettingsCtrl = TabManager.activeSettingsController
         activeProduceCtrl = TabManager.activeProduceController
     }
 
     function _onActiveTabChanged() {
-        activeTabIndex = TabManager.activeTabIndex
+        currentPageIndex = TabManager.activeIndex
         activeSettingsCtrl = TabManager.activeSettingsController
         activeProduceCtrl = TabManager.activeProduceController
     }
@@ -102,7 +102,7 @@ ApplicationWindow {
         const all = {
             configManagerDialog: configManagerDialog,
             scheduleManagerDialog: scheduleManagerDialog,
-            prefsCtrl: typeof PreferencesController !== 'undefined' ? PreferencesController : null
+            prefsCtrl: Shell.preferencesCtrl
         }
         const picked = {}
         const names = needed || []
@@ -249,7 +249,7 @@ ApplicationWindow {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: root.activeTabIndex
+            currentIndex: root.currentPageIndex
 
             Repeater {
                 model: tabModel
@@ -394,6 +394,59 @@ ApplicationWindow {
                         unsavedDialog.runPending()
                     }
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: telemetryDialog
+        modal: true
+        visible: Shell.telemetryConsentRequired && Boot.state === 'ready'
+        closePolicy: Popup.NoAutoClose
+        title: Tr.t('telemetry.title')
+        standardButtons: Dialog.OkButton
+        width: 420
+        anchors.centerIn: Overlay.overlay
+
+        onAccepted: Shell.setTelemetryConsent(
+            sentrySwitch.checked,
+            screenshotSwitch.checked,
+            staticsSwitch.checked
+        )
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: Tr.t('telemetry.description')
+            }
+
+            Switch {
+                id: sentrySwitch
+                checked: Shell.sentryEnabled
+                text: Tr.t('telemetry.sentry')
+            }
+
+            RowLayout {
+                spacing: 8
+
+                Switch {
+                    id: screenshotSwitch
+                    checked: Shell.screenshotEnabled
+                    text: Tr.t('telemetry.screenshot')
+                }
+
+                HelpTip {
+                    richText: Tr.t('telemetry.screenshotHelp')
+                }
+            }
+
+            Switch {
+                id: staticsSwitch
+                checked: Shell.staticsEnabled
+                text: Tr.t('telemetry.statics')
             }
         }
     }

@@ -36,6 +36,43 @@ PageContainer {
     required property var prefsCtrl
     property var config: ({})
     property bool dirty: false
+    property var languageOptions: []
+
+    Component {
+        id: sectionLoaderComponent
+
+        Loader {
+            property var sectionSource
+            property var sectionProps
+            Layout.fillWidth: true
+
+            Component.onCompleted: setSource(sectionSource, sectionProps)
+        }
+    }
+
+    Component.onCompleted: {
+        var parsedLanguages = JSON.parse(Shell.languageOptionsJson || "[]")
+        var opts = []
+        for (var li = 0; li < parsedLanguages.length; li++) {
+            opts.push({ label: parsedLanguages[li].label, value: parsedLanguages[li].value })
+        }
+        root.languageOptions = opts
+
+        var sections = JSON.parse(Shell.preferenceSectionsJson || "[]")
+        for (var i = 0; i < sections.length; i++) {
+            var available = { prefsCtrl: root.prefsCtrl }
+            var picked = {}
+            var names = sections[i].props || []
+            for (var pi = 0; pi < names.length; pi++) {
+                if (available[names[pi]] !== undefined) picked[names[pi]] = available[names[pi]]
+            }
+            sectionLoaderComponent.createObject(sectionsContainer, {
+                sectionSource: sections[i].source,
+                sectionProps: picked
+            })
+        }
+        root.loadConfig()
+    }
 
     function _get(path) {
         var parts = path.split('.')
@@ -71,8 +108,6 @@ PageContainer {
         root.config = root.prefsCtrl.config
         root.dirty = root.prefsCtrl.isDirty()
     }
-
-    Component.onCompleted: loadConfig()
 
     Connections {
         target: root.prefsCtrl
@@ -117,6 +152,21 @@ PageContainer {
             FormGroupBox {
                 title: "界面"
                 Layout.fillWidth: true
+
+                FormComboBox {
+                    label: "界面语言"
+                    value: root._get("interface.language") || "auto"
+                    options: root.languageOptions
+                    onUserSelected: function(v) { root._set("interface.language", v) }
+                }
+
+                Label {
+                    text: "语言将在重启后生效。"
+                    color: palette.placeholderText
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
 
                 FormComboBox {
                     label: "窗口背景样式"
@@ -170,93 +220,10 @@ PageContainer {
                 }
             }
 
-            FormGroupBox {
-                title: "更新"
+            ColumnLayout {
+                id: sectionsContainer
                 Layout.fillWidth: true
-
-                FormComboBox {
-                    label: "检查更新时机"
-                    value: root._get("misc.check_update") || "startup"
-                    options: [
-                        { label: "从不", value: "never" },
-                        { label: "启动时", value: "startup" }
-                    ]
-                    onUserSelected: function(v) { root._set("misc.check_update", v) }
-                }
-
-                FormCheckBox {
-                    label: "自动安装更新"
-                    value: root._get("misc.auto_install_update") === true
-                    onUserToggled: function(checked) { root._set("misc.auto_install_update", checked) }
-                }
-
-                FormComboBox {
-                    label: "更新通道"
-                    value: root._get("misc.update_channel") || "release"
-                    options: [
-                        { label: "稳定版", value: "release" },
-                        { label: "测试版", value: "beta" }
-                    ]
-                    onUserSelected: function(v) { root._set("misc.update_channel", v) }
-                }
-            }
-
-            FormGroupBox {
-                title: "游戏资源"
-                Layout.fillWidth: true
-
-                FormComboBox {
-                    label: "资源检查时机"
-                    value: root._get("misc.game_data_check") || "startup"
-                    options: [
-                        { label: "手动", value: "manual" },
-                        { label: "每次启动", value: "startup" },
-                        { label: "每天一次", value: "daily" },
-                        { label: "每周一次", value: "weekly" }
-                    ]
-                    onUserSelected: function(v) { root._set("misc.game_data_check", v) }
-                }
-
-                FormCheckBox {
-                    label: "自动安装游戏资源更新"
-                    value: root._get("misc.game_data_auto_update") === true
-                    onUserToggled: function(checked) { root._set("misc.game_data_auto_update", checked) }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    Button {
-                        text: "立即检查并更新"
-                        enabled: GameDataCtrl.updateStatus === "idle" || GameDataCtrl.updateStatus === "failed"
-                        onClicked: GameDataCtrl.triggerUpdate()
-                    }
-
-                    BusyIndicator {
-                        running: GameDataCtrl.updateStatus === "checking" ||
-                                 GameDataCtrl.updateStatus === "downloading" ||
-                                 GameDataCtrl.updateStatus === "building"
-                        visible: running
-                        implicitWidth: 20
-                        implicitHeight: 20
-                    }
-
-                    Label {
-                        visible: !!GameDataCtrl.progressMessage
-                        text: GameDataCtrl.progressMessage
-                        wrapMode: Text.Wrap
-                        Layout.fillWidth: true
-                    }
-                }
-
-                Label {
-                    visible: GameDataCtrl.restartNeeded
-                    text: "游戏数据更新已下载，重启应用后自动生效。"
-                    color: palette.highlight
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
-                }
+                spacing: 12
             }
 
             FormGroupBox {

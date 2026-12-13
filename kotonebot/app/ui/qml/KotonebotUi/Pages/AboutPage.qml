@@ -5,7 +5,11 @@ import KotonebotUi 1.0
 import KotonebotUi.Components 1.0
 
 PageContainer {
+    id: root
     title: "关于"
+
+    property var infoRows: JSON.parse(Shell.aboutInfoLinesJson || "[]")
+    property var linkRows: JSON.parse(Shell.aboutLinksJson || "[]")
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -14,6 +18,7 @@ PageContainer {
 
         Image {
             source: Shell.iconPath
+            visible: Shell.iconPath.length > 0
             width: 160
             height: 160
             Layout.preferredWidth: 160
@@ -27,28 +32,48 @@ PageContainer {
         }
 
         Label {
-            text: "琴音小助手 kaa"
+            visible: Shell.appName.length > 0
+            text: Shell.appName
             font.pixelSize: 28
             Layout.alignment: Qt.AlignHCenter
         }
 
         Label {
-            text: "版本 " + (splash ? splash.appVersion : "dev")
+            visible: Shell.version.length > 0
+            text: "版本 " + Shell.version
             Layout.alignment: Qt.AlignHCenter
         }
 
-        Label {
-            text: "游戏数据 " + (GameDataCtrl.currentVersion || "未安装")
-            Layout.alignment: Qt.AlignHCenter
+        Repeater {
+            model: root.infoRows
+
+            Label {
+                required property var modelData
+                required property int index
+
+                text: modelData.label + " " + modelData.value
+                Layout.alignment: Qt.AlignHCenter
+            }
         }
 
         RowLayout {
+            id: linksRow
+            visible: root.linkRows.length > 0
             Layout.alignment: Qt.AlignHCenter
             Layout.fillWidth: false
-            Link { label: "GitHub"; href: "https://github.com/XcantloadX/kotones-auto-assistant" }
-            Link { label: "Bilibili"; href: "https://space.bilibili.com/3546853903698457" }
-            Link { label: "教程文档"; href: "https://www.kdocs.cn/l/cetCY8mGKHLj" }
-            Link { label: "QQ 群"; href: "https://qm.qq.com/q/OI0C3rMmAs" }
+            spacing: 12
+
+            Repeater {
+                model: root.linkRows
+
+                Link {
+                    required property var modelData
+                    required property int index
+
+                    label: modelData.label
+                    href: modelData.href
+                }
+            }
         }
     }
 }

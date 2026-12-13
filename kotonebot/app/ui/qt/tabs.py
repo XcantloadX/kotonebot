@@ -668,11 +668,6 @@ class TabRegistry(QObject):
         )
 
     @Slot(int)
-    def setActiveTab(self, index: int) -> None:
-        """``activate`` 的 kaa 兼容入口。"""
-        self.activate(index)
-
-    @Slot(int)
     def requestCloseTab(self, index: int) -> None:
         """请求关闭 tab；运行中或不可关闭则阻断，否则交给界面决定是否弹未保存确认。
 
@@ -728,11 +723,6 @@ class TabRegistry(QObject):
     def activeProduceController(self) -> QObject | None:
         """当前 tab 产出方案控制器。"""
         return self.ctrlAt(self._active, 'produce') if self._active >= 0 else None
-
-    @Property(int, notify=activeIndexChanged)
-    def activeTabIndex(self) -> int:
-        """``activeIndex`` 的 kaa 兼容别名。"""
-        return self._active
 
     def _session_controller(self, entry: TabEntry, key: str) -> QObject | None:
         """向会话索取一个控制器。"""

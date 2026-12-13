@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import KotonebotUi 1.0 as App
 
 Item {
@@ -14,13 +15,20 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            enabled: Modal.closePolicy === 'auto'
             onClicked: Modal.dismiss()
+        }
+
+        Shortcut {
+            sequences: ['Escape']
+            enabled: Modal.visible && Modal.closePolicy === 'auto'
+            onActivated: Modal.dismiss()
         }
     }
 
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(520, root.width - 80)
+        width: Math.min(Modal.modalWidth, root.width - 80)
         height: contentColumn.implicitHeight + 48
         radius: 8
         color: App.AppTheme.layer
@@ -49,6 +57,7 @@ Item {
             Text {
                 width: parent.width
                 text: Modal.content
+                textFormat: Modal.textFormat === 'richText' ? Text.RichText : Text.PlainText
                 color: App.AppTheme.fgSecondary
                 font.family: App.AppTheme.fontFamily
                 font.pixelSize: 13

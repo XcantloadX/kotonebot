@@ -22,7 +22,7 @@ Item {
         const mapping = {
             runCtrl: "run", settingsCtrl: "settings", progressCtrl: "progress",
             logBridge: "log", produceCtrl: "produce", updateCtrl: "update",
-            feedbackCtrl: "feedback", prefsCtrl: "preferences"
+            feedbackCtrl: "feedback"
         }
         const props = Object.assign({}, root.extraProps)
         props.configManagerDialog = root.configManagerDialog

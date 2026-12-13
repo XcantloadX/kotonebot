@@ -8,7 +8,10 @@ from .contracts.appearance import AppearanceSource
 from .contracts.config import ConfigAdapter
 from .contracts.manifest import (
     REQUIRED_FIELDS,
+    AboutInfoLine,
+    AboutLink,
     BootStage,
+    PreferenceSection,
     SettingsSection,
     ShellManifest,
     ShellPage,
@@ -26,9 +29,12 @@ __all__ = [
     'DEFAULT_LANGUAGE',
     'REQUIRED_FIELDS',
     'AppearanceSource',
+    'AboutInfoLine',
+    'AboutLink',
     'BootStage',
     'ConfigAdapter',
     'LaunchMode',
+    'PreferenceSection',
     'RunControl',
     'ScheduleStore',
     'ScheduleTarget',

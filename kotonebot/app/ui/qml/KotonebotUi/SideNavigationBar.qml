@@ -48,7 +48,7 @@ Rectangle {
                     Image {
                         anchors.fill: parent
                         anchors.margins: 2
-                        source: "file:///" + splash.iconPath
+                        source: Shell.iconPath
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                     }
@@ -60,7 +60,7 @@ Rectangle {
 
                     Label {
                         Layout.fillWidth: true
-                        text: "琴音小助手"
+                        text: Shell.appName
                         font.pixelSize: 18
                         font.weight: Font.DemiBold
                         color: palette.text
@@ -69,7 +69,8 @@ Rectangle {
 
                     Label {
                         Layout.fillWidth: true
-                        text: "版本 v" + splash.appVersion
+                        visible: Shell.version.length > 0
+                        text: "版本 v" + Shell.version
                         font.pixelSize: 12
                         color: palette.placeholderText
                         verticalAlignment: Text.AlignVCenter

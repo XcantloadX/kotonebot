@@ -21,6 +21,9 @@ class ModalRequest:
     buttons: list[dict[str, str]] = field(default_factory=list)
     dismiss_value: str = ''
     callback: ButtonCallback | None = None
+    text_format: str = 'plainText'
+    width: int = 520
+    close_policy: str = 'auto'
 
 
 class ModalController(QObject):
@@ -54,6 +57,21 @@ class ModalController(QObject):
         """当前弹窗按钮，元素含 ``text`` 与 ``value``。"""
         return self._current.buttons if self._current else []
 
+    @Property(str, notify=currentChanged)
+    def textFormat(self) -> str:
+        """当前弹窗正文文本格式。"""
+        return self._current.text_format if self._current else 'plainText'
+
+    @Property(int, notify=currentChanged)
+    def modalWidth(self) -> int:
+        """当前弹窗建议宽度。"""
+        return self._current.width if self._current else 520
+
+    @Property(str, notify=currentChanged)
+    def closePolicy(self) -> str:
+        """当前弹窗关闭策略。"""
+        return self._current.close_policy if self._current else 'auto'
+
     def show(
         self,
         title: str,
@@ -62,6 +80,9 @@ class ModalController(QObject):
         *,
         dismiss_value: str = '',
         callback: ButtonCallback | None = None,
+        text_format: str = 'plainText',
+        width: int = 520,
+        close_policy: str = 'auto',
     ) -> None:
         """请求弹窗。
 
@@ -77,6 +98,9 @@ class ModalController(QObject):
             buttons=list(buttons or [{'text': 'OK', 'value': 'ok'}]),
             dismiss_value=dismiss_value,
             callback=callback,
+            text_format=text_format,
+            width=width,
+            close_policy=close_policy,
         )
         if self._current is None:
             self._current = request

@@ -1,5 +1,5 @@
 // AUTO-GENERATED — do not edit.
-// Regenerate: python kaa/application/ui/scripts/generate_fluent_icons_qml.py
+// Regenerate: python -m kotonebot.app.ui.scripts.generate_fluent_icons_qml
 pragma Singleton
 import QtQuick
 
