@@ -163,6 +163,8 @@ class ShellManifest:
     """关于页展示的外链列表。"""
     about_info_lines: tuple[AboutInfoLine, ...] = ()
     """关于页展示的附加信息行。"""
+    about_subtitle: str = ''
+    """关于页品牌名下方的副标题（如一句标语）；留空则不占位。"""
     schedule_store: ScheduleStore | None = None
     """定时条目读写面。"""
     schedule_target: ScheduleTarget | None = None

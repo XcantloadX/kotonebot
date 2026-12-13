@@ -6,7 +6,7 @@ import KotonebotUi.Components 1.0
 
 PageContainer {
     id: root
-    title: "关于"
+    title: Tr.t("page.about.title")
 
     property var infoRows: JSON.parse(Shell.aboutInfoLinesJson || "[]")
     property var linkRows: JSON.parse(Shell.aboutLinksJson || "[]")
@@ -39,8 +39,16 @@ PageContainer {
         }
 
         Label {
+            visible: Shell.aboutSubtitle.length > 0
+            text: Shell.aboutSubtitle
+            font.pixelSize: 13
+            opacity: 0.7
+            Layout.alignment: Qt.AlignHCenter
+        }
+
+        Label {
             visible: Shell.version.length > 0
-            text: "版本 " + Shell.version
+            text: Tr.t("page.about.version") + " " + Shell.version
             Layout.alignment: Qt.AlignHCenter
         }
 

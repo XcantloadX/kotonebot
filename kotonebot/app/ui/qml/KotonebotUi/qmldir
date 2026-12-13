@@ -1,6 +1,7 @@
 module KotonebotUi
 singleton AppTheme 1.0 AppTheme.qml
 singleton FluentIcons 1.0 FluentIcons.qml
+singleton Tr 1.0 Tr.qml
 FluentIcon 1.0 FluentIcon.qml
 HelpTip 1.0 HelpTip.qml
 Link 1.0 Link.qml

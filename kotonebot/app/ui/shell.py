@@ -342,6 +342,11 @@ class Shell(QObject):
         self.changed.emit()
 
     @Property(str, constant=True)
+    def aboutSubtitle(self) -> str:
+        """关于页品牌名下方的副标题；未声明时为空串。"""
+        return self.manifest.about_subtitle
+
+    @Property(str, constant=True)
     def aboutLinksJson(self) -> str:
         """关于页展示的外链列表（JSON）。"""
         return json.dumps(
@@ -444,7 +449,7 @@ class Shell(QObject):
         values: dict[str, QObject] = {
             'Shell': self,
             'TabManager': self.tabs,
-            'Tr': self.text,
+            'TextBridge': self.text,
             'Geometry': self.geometry,
             'WindowBridge': self.window_bridge,
             'Boot': self.boot,
