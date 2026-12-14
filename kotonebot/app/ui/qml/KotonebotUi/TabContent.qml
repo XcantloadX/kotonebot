@@ -16,7 +16,10 @@ Item {
     property var configManagerDialog: null
     property var scheduleManagerDialog: null
 
-    readonly property var _pageTitles: pages.map(function (p) { return p.title })
+    // 页标题按文案键现算：``Shell.textRevision`` 是绑定依赖，切语言后自动重新解析。
+    readonly property var _pageTitles: (Shell.textRevision, pages.map(function (p) {
+        return p.titleKey ? Tr.t(p.titleKey) : p.title
+    }))
 
     function controllerProps(needed) {
         const mapping = {

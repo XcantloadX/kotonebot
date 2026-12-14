@@ -7,7 +7,7 @@ import KotonebotUi.Components 1.0
 
 PageContainer {
     id: root
-    title: "偏好"
+    title: Tr.t("page.preferences.title")
 
     titleRightContent: Rectangle {
         visible: root.dirty
@@ -19,7 +19,7 @@ PageContainer {
 
         Label {
             id: unsavedLabel
-            text: "有未保存改动"
+            text: Tr.t("preferences.unsavedLabel")
             color: "#DC3545"
             font.bold: true
             anchors.centerIn: parent
@@ -27,7 +27,7 @@ PageContainer {
     }
 
     headerActions: Button {
-        text: "保存"
+        text: Tr.t("ui.save")
         highlighted: true
         enabled: root.dirty
         onClicked: root.save()
@@ -127,94 +127,86 @@ PageContainer {
             spacing: 16
 
             FormGroupBox {
-                title: "数据收集"
+                title: Tr.t("preferences.telemetry")
                 Layout.fillWidth: true
 
                 FormCheckBox {
-                    label: "自动发送匿名错误报告"
+                    label: Tr.t("preferences.telemetry.sentry")
                     value: root._get("telemetry.sentry") === true
                     onUserToggled: function(checked) { root._set("telemetry.sentry", checked) }
                 }
 
                 FormCheckBox {
-                    label: "错误上报时附带截图"
+                    label: Tr.t("preferences.telemetry.screenshot")
                     value: root._get("telemetry.upload_screenshot") === true
                     onUserToggled: function(checked) { root._set("telemetry.upload_screenshot", checked) }
                 }
 
                 FormCheckBox {
-                    label: "匿名收集统计数据"
+                    label: Tr.t("preferences.telemetry.statics")
                     value: root._get("telemetry.statics") === true
                     onUserToggled: function(checked) { root._set("telemetry.statics", checked) }
                 }
             }
 
             FormGroupBox {
-                title: "界面"
+                title: Tr.t("preferences.group.interface")
                 Layout.fillWidth: true
 
                 FormComboBox {
-                    label: "界面语言"
+                    label: Tr.t("preferences.language")
                     value: root._get("interface.language") || "auto"
                     options: root.languageOptions
-                    onUserSelected: function(v) { root._set("interface.language", v) }
-                }
-
-                Label {
-                    text: "语言将在重启后生效。"
-                    color: palette.placeholderText
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
+                    onUserSelected: function(v) { Shell.setLanguage(v) }
                 }
 
                 FormComboBox {
-                    label: "窗口背景样式"
+                    label: Tr.t("preferences.windowStyle")
                     value: root._get("interface.window_style") || ""
                     options: [
-                        { label: "自动", value: "" },
-                        { label: "Mica（仅 Win 11）", value: "mica" },
-                        { label: "模糊背景", value: "blur" },
-                        { label: "亚克力（Win 10 1803+）", value: "acrylic" },
-                        { label: "纯色背景", value: "solid" },
+                        { label: Tr.t("preferences.windowStyle.auto"), value: "" },
+                        { label: Tr.t("preferences.windowStyle.mica"), value: "mica" },
+                        { label: Tr.t("preferences.windowStyle.blur"), value: "blur" },
+                        { label: Tr.t("preferences.windowStyle.acrylic"), value: "acrylic" },
+                        { label: Tr.t("preferences.windowStyle.solid"), value: "solid" },
                     ]
                     onUserSelected: function(v) { root._set("interface.window_style", v) }
                 }
 
                 FormComboBox {
-                    label: "色彩方案"
+                    label: Tr.t("preferences.colorScheme")
                     value: root._get("interface.color_scheme") || "auto"
                     options: [
-                        { label: "跟随系统", value: "auto" },
-                        { label: "浅色", value: "light" },
-                        { label: "深色", value: "dark" },
+                        { label: Tr.t("preferences.colorScheme.auto"), value: "auto" },
+                        { label: Tr.t("preferences.colorScheme.light"), value: "light" },
+                        { label: Tr.t("preferences.colorScheme.dark"), value: "dark" },
                     ]
                     onUserSelected: function(v) { root._set("interface.color_scheme", v) }
                 }
 
                 FormComboBox {
-                    label: "启动时打开"
+                    label: Tr.t("preferences.field.startupPage")
                     value: root._get("interface.startup_page") || "last_opened"
                     options: [
-                        { label: "总览页面", value: "overview" },
-                        { label: "上次打开的配置", value: "last_opened" },
+                        { label: Tr.t("preferences.startupPage.overview"), value: "overview" },
+                        { label: Tr.t("preferences.startupPage.lastOpened"), value: "last_opened" },
                     ]
                     onUserSelected: function(v) { root._set("interface.startup_page", v) }
                 }
 
                 FormComboBox {
-                    label: "主题色"
+                    label: Tr.t("preferences.field.themeColor")
                     value: root._get("interface.theme_color") || ""
                     options: [
-                        { label: "跟随系统", value: "" },
-                        { label: "蓝色（#0078D4）", value: "#0078d4" },
-                        { label: "红色（#E81123）", value: "#e81123" },
-                        { label: "绿色（#107C10）", value: "#107c10" },
-                        { label: "橙色（#FF8C00）", value: "#ff8c00" },
-                        { label: "紫色（#5C2D91）", value: "#5c2d91" },
-                        { label: "青色（#00B7C3）", value: "#00b7c3" },
-                        { label: "靛蓝（#6B69D6）", value: "#6b69d6" },
-                        { label: "石墨灰（#4A5459）", value: "#4a5459" },
+                        { label: Tr.t("preferences.colorScheme.auto"), value: "" },
+                        { label: Tr.t("preferences.theme.blue"), value: "#0078d4" },
+                        { label: Tr.t("preferences.theme.red"), value: "#e81123" },
+                        { label: Tr.t("preferences.theme.green"), value: "#107c10" },
+                        { label: Tr.t("preferences.theme.orange"), value: "#ff8c00" },
+                        { label: Tr.t("preferences.theme.purple"), value: "#5c2d91" },
+                        { label: Tr.t("preferences.theme.cyan"), value: "#00b7c3" },
+                        { label: Tr.t("preferences.theme.indigo"), value: "#6b69d6" },
+                        { label: Tr.t("preferences.theme.graphite"), value: "#4a5459" },
                     ]
                     onUserSelected: function(v) { root._set("interface.theme_color", v || null) }
                 }
@@ -227,27 +219,27 @@ PageContainer {
             }
 
             FormGroupBox {
-                title: "通知"
+                title: Tr.t("preferences.notify")
                 Layout.fillWidth: true
 
                 FormCheckBox {
-                    label: "系统通知"
+                    label: Tr.t("preferences.notify.system")
                     value: root._get("notify.system") === true
                     onUserToggled: function(checked) { root._set("notify.system", checked) }
                 }
 
                 FormCheckBox {
-                    label: "推送通知"
+                    label: Tr.t("preferences.notify.push")
                     value: root._get("notify.push.enabled") === true
                     onUserToggled: function(checked) { root._set("notify.push.enabled", checked) }
                 }
 
                 FormComboBox {
-                    label: "推送类型"
+                    label: Tr.t("preferences.notify.pushType")
                     visible: root._get("notify.push.enabled") === true
                     value: root._get("notify.push.data.type") || "custom"
                     options: [
-                        { label: "自定义命令", value: "custom" },
+                        { label: Tr.t("preferences.notify.pushCustom"), value: "custom" },
                         { label: "Discord Webhook", value: "discord" },
                     ]
                     onUserSelected: function(v) {
@@ -260,8 +252,8 @@ PageContainer {
                 }
 
                 FormTextField {
-                    label: "自定义命令"
-                    placeholder: "任务完成后执行的命令"
+                    label: Tr.t("preferences.notify.pushCustom")
+                    placeholder: Tr.t("preferences.notify.pushCommandPlaceholder")
                     visible: root._get("notify.push.enabled") === true && root._get("notify.push.data.type") === "custom"
                     value: root._get("notify.push.data.command") || ""
                     onUserEdited: function(v) { root._set("notify.push.data.command", v) }
@@ -277,17 +269,17 @@ PageContainer {
             }
 
             FormGroupBox {
-                title: "快捷键"
+                title: Tr.t("preferences.group.hotkeys")
                 Layout.fillWidth: true
 
                 HotkeyField {
-                    label: "启动脚本"
+                    label: Tr.t("hotkey.label.start")
                     value: root._get("hotkeys.start") || ""
                     onUserCommitted: { root._set("hotkeys.start", newValue) }
                 }
 
                 HotkeyField {
-                    label: "停止脚本"
+                    label: Tr.t("hotkey.label.stop")
                     value: root._get("hotkeys.stop") || ""
                     onUserCommitted: { root._set("hotkeys.stop", newValue) }
                 }

@@ -13,8 +13,12 @@ from kotonebot.app.schedule import (
     due_entries,
     format_trigger_desc,
 )
+from kotonebot.app.schedule import _parse_time
 
 from ..contracts.schedule import ScheduleStore, ScheduleTarget
+
+# 星期几到文案键后缀的映射（与核心 ``_WEEKDAY_NAMES`` 的编号一致）。
+_WEEKDAY_KEYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 
 logger = logging.getLogger(__name__)
 
@@ -139,17 +143,37 @@ class ScheduleController(QObject):
         ticker: ScheduleTicker | None = None,
         profiles: object | None = None,
         parent: QObject | None = None,
+        texts: object | None = None,
     ) -> None:
         """
         :param store: 条目读写面。
         :param ticker: 心跳，写回后由它统一发信号。
         :param profiles: 可选的 profile 列表来源，用于给对话框提供可选项。
         :param parent: 父对象。
+        :param texts: 文案解析器，用于触发描述的本地化。
         """
         super().__init__(parent)
         self._store = store
         self._ticker = ticker
         self._profiles = profiles
+        self._texts = texts
+
+    def _trigger_desc(self, entry: ScheduleEntry) -> str:
+        """触发描述：走文案键按当前语言生成，与 ``format_trigger_desc`` 的 zh 结果一致。"""
+        hour, minute = _parse_time(entry.trigger.time)
+        time_str = f'{hour:02d}:{minute:02d}'
+        if self._texts is None:
+            return format_trigger_desc(entry)
+        if entry.trigger.type != 'daily':
+            weekdays = sorted(entry.trigger.weekdays)
+            if weekdays:
+                names = [
+                    self._texts.resolve(f'schedule.weekday.{_WEEKDAY_KEYS[d]}')
+                    for d in weekdays
+                    if 0 <= d <= 6
+                ]
+                return f'{self._texts.resolve("schedule.weekdaySep").join(names)} {time_str}'
+        return f'{self._texts.resolve("schedule.trigger.daily")} {time_str}'
 
     def entries(self) -> list[ScheduleEntry]:
         """读取全部条目。"""
@@ -164,7 +188,7 @@ class ScheduleController(QObject):
                 'name': entry.name,
                 'target': entry.target,
                 'enabled': entry.enabled,
-                'triggerText': format_trigger_desc(entry),
+                'triggerText': self._trigger_desc(entry),
                 'nextRun': compute_next_run(entry, datetime.now()).isoformat(timespec='minutes'),
             }
             for entry in self._store.read()
@@ -183,7 +207,7 @@ class ScheduleController(QObject):
                 'triggerType': entry.trigger.type,
                 'triggerTime': entry.trigger.time,
                 'triggerWeekdays': list(entry.trigger.weekdays),
-                'triggerDesc': format_trigger_desc(entry),
+                'triggerDesc': self._trigger_desc(entry),
             })
         return items
 

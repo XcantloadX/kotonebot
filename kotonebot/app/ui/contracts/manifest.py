@@ -79,6 +79,8 @@ class AboutLink:
     """链接文案。"""
     href: str
     """链接地址。"""
+    label_key: str = ''
+    """链接文案的文案键；非空时外壳按当前语言解析，``label`` 仅作兜底。"""
 
 
 @dataclass(frozen=True)
@@ -138,9 +140,17 @@ class ShellManifest:
     title_key: str
     """窗口标题文案键。"""
     icon_path: str
-    """窗口图标文件路径。"""
+    """展示用图标文件路径：QML 里的品牌位图与关于页都用它，宜给单帧 PNG。"""
+    window_icon_path: str = ''
+    """窗口图标文件路径；留空则沿用 ``icon_path``。
+
+    ``QIcon`` 支持多尺寸 ICO，而 QML 的 ``Image`` 加载 ICO 时通常只取到最小的那一帧，
+    再放大就糊。两者需要不同资源时用这个字段分开给。
+    """
     qml_root: str
     """应用 QML 所在目录。"""
+    resource_root: str
+    """应用资源根目录（必填）：QML 里相对资源路径由 ``Shell.resourceUrl`` 按它投影。"""
     sessions: Callable[[str], SessionProtocol]
     """按 profile 名称创建会话。"""
     profiles: ConfigAdapter
@@ -165,6 +175,8 @@ class ShellManifest:
     """关于页展示的附加信息行。"""
     about_subtitle: str = ''
     """关于页品牌名下方的副标题（如一句标语）；留空则不占位。"""
+    about_image_path: str = ''
+    """关于页品牌主图的绝对路径；留空则复用 ``icon_path``。"""
     schedule_store: ScheduleStore | None = None
     """定时条目读写面。"""
     schedule_target: ScheduleTarget | None = None

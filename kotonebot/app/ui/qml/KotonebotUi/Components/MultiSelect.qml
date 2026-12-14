@@ -65,7 +65,7 @@ Control {
     }
 
     function _displayText() {
-        if (!selectedValues || selectedValues.length === 0) return "(未选择)"
+        if (!selectedValues || selectedValues.length === 0) return Tr.t("multiSelect.noneSelected")
         var texts = []
         for (var i = 0; i < model.length; i++) {
             if (_isSelected(model[i].value))
@@ -99,9 +99,9 @@ Control {
                 spacing: 8
                 RowLayout {
                     spacing: 6
-                    Button { text: "全选"; onClicked: root._selectAll() }
-                    Button { text: "全不选"; onClicked: root._deselectAll() }
-                    Button { text: "反选"; onClicked: root._invertSelection() }
+                    Button { text: Tr.t("multiSelect.selectAll"); onClicked: root._selectAll() }
+                    Button { text: Tr.t("multiSelect.selectNone"); onClicked: root._deselectAll() }
+                    Button { text: Tr.t("multiSelect.invert"); onClicked: root._invertSelection() }
                     Item { Layout.fillWidth: true } // 撑满
                 }
                 ScrollView {

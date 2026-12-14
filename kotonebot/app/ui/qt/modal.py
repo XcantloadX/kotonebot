@@ -77,7 +77,6 @@ class ModalController(QObject):
         title: str,
         content: str,
         buttons: list[dict[str, str]] | None = None,
-        *,
         dismiss_value: str = '',
         callback: ButtonCallback | None = None,
         text_format: str = 'plainText',

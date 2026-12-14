@@ -214,6 +214,8 @@ class TabRegistry(QObject):
         return {
             'key': key,
             'title': self._manifest.texts.resolve(page.title_key) if page is not None else key,
+            # 页标题的文案键：QML 端按当前语言现算，切语言时不必重建页面。
+            'titleKey': page.title_key if page is not None else '',
             'props': list(page.props) if page is not None else [],
         }
 
@@ -618,6 +620,7 @@ class TabRegistry(QObject):
                 'kind': entry.kind,
                 'key': entry.key,
                 'title': entry.title,
+                'titleKey': entry.tab.title_key if entry.tab is not None else '',
                 'icon': entry.tab.icon if entry.tab is not None else '',
                 'configName': entry.key if entry.kind == PROFILE_TAB else '',
                 'closable': entry.closable,

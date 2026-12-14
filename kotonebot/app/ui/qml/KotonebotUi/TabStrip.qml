@@ -52,7 +52,10 @@ Item {
                     id: tabDelegate
 
                     readonly property bool _active: modelData ? !!modelData.isActive : false
-                    readonly property string _title: modelData ? (modelData.title ?? "") : ""
+                    readonly property string _title: modelData
+                        ? (Shell.textRevision, (modelData.titleKey ? Tr.t(modelData.titleKey)
+                                                                    : (modelData.title ?? "")))
+                        : ""
                     readonly property bool _closable: modelData ? modelData.closable === true : false
                     readonly property string _icon: modelData && modelData.icon
                         ? (App.FluentIcons[modelData.icon] ?? "") : ""
@@ -207,7 +210,7 @@ Item {
 
                     ItemDelegate {
                         width: parent.width
-                        text: Tr.t("ui.allProfilesOpened")
+                        text: (Shell.textRevision, Tr.t("ui.allProfilesOpened"))
                         enabled: false
                         visible: addTabPopup.available.length === 0
                     }
@@ -243,7 +246,7 @@ Item {
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Tr.t("nav.configManager")
+                    text: (Shell.textRevision, Tr.t("nav.configManager"))
                     font.pixelSize: 13
                     color: App.AppTheme.fg
                     opacity: 0.7
@@ -287,7 +290,7 @@ Item {
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Tr.t("nav.preferences")
+                    text: (Shell.textRevision, Tr.t("nav.preferences"))
                     font.pixelSize: 13
                     color: App.AppTheme.fg
                     opacity: 0.7

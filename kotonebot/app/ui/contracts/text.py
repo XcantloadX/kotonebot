@@ -17,14 +17,15 @@ class TextResolver:
 
     def __init__(
         self,
-        defaults: Mapping[str, str],
+        defaults: Mapping[str, object],
         overlay: Mapping[str, Mapping[str, str]] | None = None,
         *,
         language: str = DEFAULT_LANGUAGE,
         fallback: str = DEFAULT_LANGUAGE,
     ) -> None:
         """
-        :param defaults: 外壳默认表，键到文案。
+        :param defaults: 外壳默认表，键到文案；条目可以是纯字符串（仅回退语言），
+            也可以是 ``{语言: 文案}`` 字典，按当前语言取值、缺译回退到回退语言。
         :param overlay: 应用覆盖表，语言到（键到文案）。
         :param language: 当前语言。
         :param fallback: 回退语言。
@@ -71,10 +72,11 @@ class TextResolver:
         if text is not None:
             return text
         text = self.defaults.get(key)
+        if isinstance(text, dict):
+            text = text.get(language) or text.get(self.fallback)
         if text is not None:
-            return text
-        text = self.overlay.get(self.fallback, {}).get(key)
-        return text
+            return str(text)
+        return self.overlay.get(self.fallback, {}).get(key)
 
     def resolve_ref(
         self, value: MessageRef | ErrorRef | str, language: str | None = None

@@ -33,12 +33,20 @@ PageContainer {
     // 由它自己把配置写回应用侧，页面只在 accepted 时通知外壳继续启动。
     property var configureDialog: null
 
+    // 配置组件路径来自应用清单，通常就是本机绝对路径；先换成 file URL 再加载，
+    // 否则会被当成相对 URL 走异步加载，createComponent 拿到的还停在 Loading。
+    function componentUrl(path) {
+        if (path.indexOf('://') > 0) return path
+        return 'file:///' + path.replace(/\\/g, '/')
+    }
+
     function openConfigure(taskId, component) {
         if (!component) return
         closeConfigure()
-        const comp = Qt.createComponent(component)
+        const comp = Qt.createComponent(componentUrl(component))
         if (comp.status !== Component.Ready) {
-            console.error("任务配置组件加载失败: " + component + "\n" + comp.errorString())
+            console.error("failed to load the task configure component: " + component
+                          + "\n" + comp.errorString())
             return
         }
         const dialog = comp.createObject(root, {"taskId": taskId})
@@ -77,56 +85,72 @@ PageContainer {
                 title: Tr.t("tasks.list")
                 Layout.fillWidth: true
 
-                Label {
-                    objectName: "taskEmptyHint"
-                    visible: root.tasks.length === 0
-                    text: Tr.t("tasks.empty")
-                    opacity: 0.65
-                }
+                // 显式给一个 ColumnLayout：GroupBox 的 contentItem 不会自己排布子项，
+                // 原先 Label 与 ListView 直接挂上去，ListView 的 contentHeight 一旦变化
+                // 高度就算不准，列表会溢出到 GroupBox 背景之外。
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 8
 
-                ListView {
-                    id: taskList
-                    objectName: "taskList"
-                    implicitHeight: contentHeight
-                    width: parent.width
-                    clip: true
-                    model: root.tasks
-                    spacing: 4
+                    Label {
+                        objectName: "taskEmptyHint"
+                        visible: root.tasks.length === 0
+                        text: Tr.t("tasks.empty")
+                        opacity: 0.65
+                        Layout.fillWidth: true
+                    }
 
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        required property int index
+                    ListView {
+                        id: taskList
+                        objectName: "taskList"
+                        Layout.fillWidth: true
+                        implicitHeight: contentHeight
+                        height: contentHeight
+                        clip: true
+                        model: root.tasks
+                        spacing: 4
+                        // 关掉默认的 current-item 高亮（那条横贯全宽的灰条）
+                        currentIndex: -1
+                        highlightFollowsCurrentItem: false
+                        boundsBehavior: Flickable.StopAtBounds
 
-                        width: taskList.width
-                        height: 44
+                        delegate: ItemDelegate {
+                            required property var modelData
+                            required property int index
 
-                        contentItem: RowLayout {
-                            spacing: 12
+                            width: taskList.width
+                            height: 44
+                            // 只保留悬停时的默认背景，不显示选中态填充
+                            highlighted: false
 
-                            Button {
-                                objectName: "taskStartButton_" + index
-                                text: root.ctrlRunning
-                                      ? (root.ctrlStopping ? Tr.t("tasks.stopping") : Tr.t("tasks.running"))
-                                      : Tr.t("tasks.start")
-                                highlighted: !root.ctrlRunning
-                                enabled: !root.ctrlRunning
-                                onClicked: root.launch(modelData.id)
-                            }
+                            contentItem: RowLayout {
+                                spacing: 12
 
-                            Label {
-                                text: modelData.name
-                                font.pixelSize: 15
-                                font.weight: Font.Medium
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                            }
+                                Button {
+                                    objectName: "taskStartButton_" + index
+                                    text: root.ctrlRunning
+                                          ? (root.ctrlStopping ? Tr.t("tasks.stopping") : Tr.t("tasks.running"))
+                                          : Tr.t("tasks.start")
+                                    highlighted: !root.ctrlRunning
+                                    enabled: !root.ctrlRunning
+                                    onClicked: root.launch(modelData.id)
+                                }
 
-                            Switch {
-                                objectName: "taskEnabledSwitch_" + index
-                                visible: modelData.toggleable === true
-                                text: Tr.t("tasks.enabled")
-                                checked: modelData.enabled === true
-                                onClicked: Tasks.setEnabled(modelData.id, checked)
+                                Label {
+                                    text: modelData.name
+                                    font.pixelSize: 15
+                                    font.weight: Font.Medium
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+
+                                Switch {
+                                    objectName: "taskEnabledSwitch_" + index
+                                    visible: modelData.toggleable === true
+                                    text: Tr.t("tasks.enabled")
+                                    checked: modelData.enabled === true
+                                    onClicked: Tasks.setEnabled(modelData.id, checked)
+                                }
                             }
                         }
                     }

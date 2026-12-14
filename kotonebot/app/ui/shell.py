@@ -110,6 +110,7 @@ class Shell(QObject):
 
     changed = Signal()
     configManagerOpenChanged = Signal()
+    languageChanged = Signal()
 
     def __init__(self, manifest: ShellManifest) -> None:
         """
@@ -118,6 +119,7 @@ class Shell(QObject):
         super().__init__()
         self._config_manager_open = False
         self._close_allowed = False
+        self._text_revision = 0
         self.manifest = manifest
         """应用清单。"""
         preferences_controller = manifest.preferences_controller
@@ -160,8 +162,8 @@ class Shell(QObject):
             manifest.tasks,
             self.run_control,
             confirm=lambda title, content, action: self.modal.show(
-                title,
-                content,
+                self.texts.resolve(title) if title else '',
+                self.texts.resolve(content) if content else '',
                 [{'text': self.texts.resolve('ui.confirm'), 'value': 'ok'},
                  {'text': self.texts.resolve('ui.cancel'), 'value': 'cancel'}],
                 dismiss_value='cancel',
@@ -176,7 +178,7 @@ class Shell(QObject):
             else None
         )
         self.schedule = (
-            ScheduleController(manifest.schedule_store, self.ticker, manifest.profiles, self)
+            ScheduleController(manifest.schedule_store, self.ticker, manifest.profiles, self, self.texts)
             if manifest.schedule_store is not None
             else None
         )
@@ -184,6 +186,11 @@ class Shell(QObject):
         self.max_hover_bridge = window.MaxHoverBridge()
         self.event_filter: window.WindowEventFilter | None = None
         self.window: QQuickWindow | None = None
+
+    @Property(bool, constant=True)
+    def hasSchedule(self) -> bool:
+        """清单是否声明了定时调度；未声明时界面不创建日程管理对话框。"""
+        return self.schedule is not None
 
     @Property(str, notify=changed)
     def appName(self) -> str:
@@ -223,6 +230,8 @@ class Shell(QObject):
                 ],
                 dismiss_value='cancel',
                 callback=self._close_after_confirm,
+                text_format='richText',
+                width=520,
             )
             return
         self._close_window()
@@ -271,13 +280,66 @@ class Shell(QObject):
 
     @Property(str, constant=True)
     def iconPath(self) -> str:
-        """窗口图标的 QML 地址。"""
+        """展示用图标的 QML 地址（侧栏品牌位、tab 图标）。"""
         return 'file:///' + self.manifest.icon_path.replace(os.sep, '/').lstrip('/')
+
+    @Property(str, constant=True)
+    def aboutImagePath(self) -> str:
+        """关于页品牌主图的 QML 地址；未单独声明时回落到展示用图标。"""
+        path = self.manifest.about_image_path or self.manifest.icon_path
+        return 'file:///' + path.replace(os.sep, '/').lstrip('/')
+
+    @Property(str, constant=True)
+    def resourceRootUrl(self) -> str:
+        """资源根目录的 QML 地址；清单未声明时为空串（不猜其它目录）。"""
+        root = self.manifest.resource_root
+        if not root:
+            return ''
+        return 'file:///' + root.replace(os.sep, '/').lstrip('/')
+
+    @Slot(str, result=str)
+    def resourceUrl(self, relative: str) -> str:
+        """把相对资源路径投影成 QML 可加载的地址。
+
+        空串返回资源根；绝对路径、``qrc:`` 或带 scheme 的地址原样返回；
+        声明了 ``resource_root`` 时按它拼成 ``file:///`` 绝对地址，未声明时
+        原样返回相对路径（由 QML 相对自身组件解析）。
+        """
+        if not relative:
+            return self.resourceRootUrl
+        source = str(relative)
+        if os.path.isabs(source) or '://' in source or source.startswith('qrc:'):
+            return source
+        root = self.resourceRootUrl
+        if not root:
+            return source
+        return root + '/' + source.replace(os.sep, '/').lstrip('/')
 
     @Property(QObject, constant=True)
     def preferencesCtrl(self) -> QObject | None:
         """应用注入的不透明偏好控制器。"""
         return self.manifest.preferences_controller
+
+    @Property(int, notify=languageChanged)
+    def textRevision(self) -> int:
+        """文案修订号：语言切换后自增，供 QML 绑定显式依赖、触发页面重建。"""
+        return self._text_revision
+
+    @Slot(str)
+    def setLanguage(self, language: str) -> None:
+        """切换界面语言：更新文案解析器、持久化到应用配置，并通知整窗刷新。"""
+        if self.text.language == language:
+            return
+        self.text.setLanguage(language)
+        save = getattr(self.manifest.appearance, 'save_language', None)
+        if callable(save):
+            try:
+                save(language)
+            except Exception:  # noqa: BLE001
+                logger.warning('持久化界面语言失败。', exc_info=True)
+        self._text_revision += 1
+        self.languageChanged.emit()
+        self.changed.emit()
 
     def _load_telemetry(self) -> None:
         """惰性读取遥测同意状态；配置损坏时按不询问、不上报缓存。"""
@@ -341,16 +403,23 @@ class Shell(QObject):
         self._telemetry_state = (False, bool(sentry), bool(screenshot), bool(statics))
         self.changed.emit()
 
-    @Property(str, constant=True)
+    @Property(str, notify=changed)
     def aboutSubtitle(self) -> str:
-        """关于页品牌名下方的副标题；未声明时为空串。"""
-        return self.manifest.about_subtitle
+        """关于页品牌名下方的副标题；声明为文案键时按当前语言解析，未声明时为空串。"""
+        subtitle = self.manifest.about_subtitle
+        return self.texts.resolve(subtitle) if subtitle else ''
 
-    @Property(str, constant=True)
+    @Property(str, notify=changed)
     def aboutLinksJson(self) -> str:
-        """关于页展示的外链列表（JSON）。"""
+        """关于页展示的外链列表（JSON）；声明了文案键的链接按当前语言解析。"""
         return json.dumps(
-            [{'label': link.label, 'href': link.href} for link in self.manifest.about_links],
+            [
+                {
+                    'label': self.texts.resolve(link.label_key) if link.label_key else link.label,
+                    'href': link.href,
+                }
+                for link in self.manifest.about_links
+            ],
             ensure_ascii=False,
         )
 
@@ -499,7 +568,7 @@ class Shell(QObject):
         """
         app = QApplication.instance() or QApplication(sys.argv)
         app.setApplicationName(self.manifest.app_id)
-        app.setWindowIcon(QIcon(self.manifest.icon_path))
+        app.setWindowIcon(QIcon(self.manifest.window_icon_path or self.manifest.icon_path))
         if os.path.exists(FONT_FILE):
             QFontDatabase.addApplicationFont(FONT_FILE)
 

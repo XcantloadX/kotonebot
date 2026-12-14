@@ -1,4 +1,5 @@
 import QtQuick
+import KotonebotUi 1.0
 
 Item {
     id: root
@@ -43,7 +44,7 @@ Item {
             return
         }
         root.pendingActionRunner = runner
-        root.pendingActionLabel = label || "继续此操作"
+        root.pendingActionLabel = label || Tr.t("ui.unsaved.action.continue")
         root.unsavedChangesDialog.actionLabel = root.pendingActionLabel
         root.unsavedChangesDialog.open()
     }

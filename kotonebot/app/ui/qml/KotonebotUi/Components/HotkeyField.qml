@@ -104,7 +104,7 @@ ColumnLayout {
                 text: root.recording
                     ? ""
                     : (root.value ? root.toDisplayText(root.value) : "")
-                placeholderText: root.recording ? qsTr("按下快捷键…（按 ESC 取消）") : qsTr("点击设置")
+                placeholderText: root.recording ? Tr.t("hotkey.placeholder.recording") : Tr.t("hotkey.placeholder.idle")
 
                 onActiveFocusChanged: {
                     if (!activeFocus) {
@@ -149,7 +149,7 @@ ColumnLayout {
             }
 
             Button {
-                text: qsTr("清除")
+                text: Tr.t("hotkey.clear")
                 enabled: !!root.value && !root.recording
                 onClicked: root.userCommitted(null)
             }

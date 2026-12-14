@@ -251,6 +251,7 @@ def make_manifest(**overrides: Any) -> ShellManifest:
         'title_key': 'test.title',
         'icon_path': 'icon.ico',
         'qml_root': 'qml',
+        'resource_root': 'assets',
         'sessions': factory,
         'profiles': FakeConfigAdapter(),
         'appearance': FakeAppearance(),

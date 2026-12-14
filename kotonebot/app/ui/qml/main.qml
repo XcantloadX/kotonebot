@@ -29,12 +29,15 @@ ApplicationWindow {
     property int currentPageIndex: 0
     property var activeSettingsCtrl: null
     property var activeProduceCtrl: null
+    property var pendingUnsavedRunner: null
+    property string pendingUnsavedLabel: ''
 
     function _tabRow(tab) {
         return {
             tabKey: tab.key || '',
             kind: tab.kind || '',
             title: tab.title || '',
+            titleKey: tab.titleKey || '',
             icon: tab.icon || '',
             closable: tab.closable === true,
             isActive: tab.isActive === true,
@@ -116,7 +119,8 @@ ApplicationWindow {
     function tabPages(row) {
         const entries = row ? JSON.parse(row.pagesJson || '[]') : []
         return entries.map(function (p) {
-            return { key: p.key, title: p.title, props: p.props, source: Shell.pageSource(p.key) }
+            return { key: p.key, title: p.title, titleKey: p.titleKey || '',
+                     props: p.props, source: Shell.pageSource(p.key) }
         })
     }
 
@@ -145,7 +149,7 @@ ApplicationWindow {
             Shell.requestClose()
             return
         }
-        unsavedDialog.ask(Tr.t("ui.unsaved.action.closeWindow"), function () {
+        root.askUnsaved(Tr.t("ui.unsaved.action.closeWindow"), function () {
             Shell.requestClose()
         })
     }
@@ -159,7 +163,7 @@ ApplicationWindow {
             TabManager.closeTab(index)
             return
         }
-        unsavedDialog.ask(Tr.t("ui.unsaved.action.closeTab"), function () {
+        root.askUnsaved(Tr.t("ui.unsaved.action.closeTab"), function () {
             if (sc && sc.isDirty()) sc.save()
             if (pc && pc.isDirty()) pc.save()
             if ((sc && sc.isDirty()) || (pc && pc.isDirty())) return
@@ -195,12 +199,61 @@ ApplicationWindow {
         }
     }
 
+    function showUnsavedModal() {
+        Modal.show(
+            Tr.t("ui.unsaved.title"),
+            Tr.tf("ui.unsaved.content", { action: root.pendingUnsavedLabel }),
+            [
+                { text: Tr.t("ui.unsaved.cancel"), value: "cancel" },
+                { text: Tr.t("ui.unsaved.discard"), value: "discard" },
+                { text: Tr.t("ui.unsaved.save"), value: "save" }
+            ],
+            "",
+            null,
+            "richText",
+            420,
+            "manual"
+        )
+    }
+
+    function askUnsaved(label, runner) {
+        root.pendingUnsavedLabel = label
+        root.pendingUnsavedRunner = runner
+        root.showUnsavedModal()
+    }
+
+    function handleUnsavedResponse(value) {
+        if (root.pendingUnsavedRunner === null) return
+        var runner = root.pendingUnsavedRunner
+        root.pendingUnsavedRunner = null
+
+        if (value === "discard") {
+            root.discardAllDirty()
+            if (runner) runner()
+            return
+        }
+        if (value !== "save") return
+
+        root.saveAllDirty()
+        if (root.anyDirty()) {
+            root.pendingUnsavedRunner = runner
+            root.showUnsavedModal()
+            return
+        }
+        if (runner) runner()
+    }
+
     Connections {
         target: TabManager
         function onTabsChanged() { root._onTabsChanged() }
         function onActiveTabChanged() { root._onActiveTabChanged() }
         function onReadyToCloseTab(index) { root.closeTabConfirmed(index) }
         function onCloseTabBlocked(reason) { Notice.show("error", reason) }
+    }
+
+    Connections {
+        target: Modal
+        function onButtonChosen(value) { root.handleUnsavedResponse(value) }
     }
 
     // ── Splash（启动时显示）─────────────────────────────────────
@@ -287,6 +340,15 @@ ApplicationWindow {
                         Component.onCompleted: load()
                     }
 
+                    // 语言切换后整页重建：Tr.t 是函数调用，普通绑定不会因 languageChanged 重求值。
+                    Connections {
+                        target: Shell
+                        function onLanguageChanged() {
+                            tabContentLoader.loadedKey = ""
+                            Qt.callLater(tabContentLoader.load)
+                        }
+                    }
+
                     // 行被增删导致 index 变化时，只有真的换了 tab 才重新加载
                     Connections {
                         target: tabSlot
@@ -318,82 +380,15 @@ ApplicationWindow {
         }
     }
 
-    ScheduleManagerDialog {
-        id: scheduleManagerDialog
-        z: 121
-    }
+    // 定时调度只在清单声明了 schedule_store 时才存在，未声明的应用不创建这个对话框。
+    readonly property var scheduleManagerDialog: scheduleManagerLoader.item
 
-    // ── 未保存更改确认对话框 ──────────────────────────────────
-    Dialog {
-        id: unsavedDialog
-        modal: true
-        title: Tr.t("ui.unsaved.title")
-        standardButtons: Dialog.NoButton
-        width: 420
-        anchors.centerIn: Overlay.overlay
-
-        property string actionLabel: ""
-        property var pendingRunner: null
-
-        function ask(label, runner) {
-            actionLabel = label
-            pendingRunner = runner
-            open()
-        }
-
-        function clearPending() {
-            pendingRunner = null
-        }
-
-        function runPending() {
-            var runner = pendingRunner
-            clearPending()
-            if (typeof runner === "function") runner()
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 12
-
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: Tr.tf("ui.unsaved.content", { action: unsavedDialog.actionLabel })
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                spacing: 8
-
-                Button {
-                    text: Tr.t("ui.unsaved.cancel")
-                    onClicked: {
-                        unsavedDialog.clearPending()
-                        unsavedDialog.close()
-                    }
-                }
-
-                Button {
-                    text: Tr.t("ui.unsaved.discard")
-                    onClicked: {
-                        unsavedDialog.close()
-                        root.discardAllDirty()
-                        unsavedDialog.runPending()
-                    }
-                }
-
-                Button {
-                    text: Tr.t("ui.unsaved.save")
-                    highlighted: true
-                    onClicked: {
-                        unsavedDialog.close()
-                        root.saveAllDirty()
-                        if (root.anyDirty()) {
-                            unsavedDialog.open()
-                            return
-                        }
-                        unsavedDialog.runPending()
-                    }
-                }
+    Loader {
+        id: scheduleManagerLoader
+        active: Shell.hasSchedule
+        sourceComponent: Component {
+            ScheduleManagerDialog {
+                z: 121
             }
         }
     }

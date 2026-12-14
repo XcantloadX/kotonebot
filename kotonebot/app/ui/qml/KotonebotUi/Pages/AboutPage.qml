@@ -8,8 +8,8 @@ PageContainer {
     id: root
     title: Tr.t("page.about.title")
 
-    property var infoRows: JSON.parse(Shell.aboutInfoLinesJson || "[]")
-    property var linkRows: JSON.parse(Shell.aboutLinksJson || "[]")
+    property var infoRows: (Shell.textRevision, JSON.parse(Shell.aboutInfoLinesJson || "[]"))
+    property var linkRows: (Shell.textRevision, JSON.parse(Shell.aboutLinksJson || "[]"))
 
     ColumnLayout {
         anchors.centerIn: parent
@@ -17,8 +17,8 @@ PageContainer {
         width: Math.max(160, implicitWidth)
 
         Image {
-            source: Shell.iconPath
-            visible: Shell.iconPath.length > 0
+            source: Shell.aboutImagePath
+            visible: Shell.aboutImagePath.length > 0
             width: 160
             height: 160
             Layout.preferredWidth: 160
@@ -29,6 +29,10 @@ PageContainer {
             Layout.maximumHeight: 160
             Layout.alignment: Qt.AlignHCenter
             fillMode: Image.PreserveAspectFit
+            // 与侧栏同一个原图：固定按 256 解码，高 DPI 下不会拿小图往上拉。
+            sourceSize.width: 256
+            sourceSize.height: 256
+            mipmap: true
         }
 
         Label {

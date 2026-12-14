@@ -8,7 +8,7 @@ import KotonebotUi 1.0
 Dialog {
     id: root
     modal: true
-    title: "定时任务管理"
+    title: Tr.t("schedule.manager.title")
     width: 560
     padding: 16
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -27,7 +27,7 @@ Dialog {
 
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "定时任务管理"
+                text: Tr.t("schedule.manager.title")
                 font.pointSize: 16
                 font.weight: Font.DemiBold
             }
@@ -43,7 +43,7 @@ Dialog {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Label {
-                        text: "新建"
+                        text: Tr.t("config.manager.new")
                         font.pixelSize: 14
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -93,6 +93,12 @@ Dialog {
         function onEntriesChanged() { root.reload() }
     }
 
+    // 触发描述含本地化文案，切语言后重新取一次。
+    Connections {
+        target: Shell
+        function onLanguageChanged() { root.reload() }
+    }
+
     contentItem: ColumnLayout {
         spacing: 12
 
@@ -114,7 +120,7 @@ Dialog {
             Label {
                 anchors.centerIn: parent
                 visible: root.entries.length === 0
-                text: "暂无定时任务"
+                text: Tr.t("schedule.empty")
                 font.pixelSize: 14
                 opacity: 0.5
             }
@@ -156,7 +162,7 @@ Dialog {
 
                         Label {
                             Layout.fillWidth: true
-                            text: modelData.triggerDesc + " 执行「" + modelData.profileName + "」"
+                            text: Tr.tf("schedule.entrySummary", { trigger: modelData.triggerDesc, profile: modelData.profileName })
                             font.pixelSize: 12
                             opacity: 0.6
                             elide: Text.ElideRight
@@ -208,7 +214,7 @@ Dialog {
     Dialog {
         id: editDialog
         modal: true
-        title: entryId === "" ? "新建定时任务" : "编辑定时任务"
+        title: entryId === "" ? Tr.t("schedule.dialog.newTitle") : Tr.t("schedule.dialog.editTitle")
         width: 400
         closePolicy: Popup.NoAutoClose
         anchors.centerIn: Overlay.overlay
@@ -229,13 +235,13 @@ Dialog {
                 spacing: 12
                 Label {
                     Layout.preferredWidth: 100
-                    text: "名称"
+                    text: Tr.t("config.manager.name")
                     elide: Text.ElideRight
                 }
                 TextField {
                     Layout.fillWidth: true
                     text: editDialog.entryName
-                    placeholderText: "可选，方便识别"
+                    placeholderText: Tr.t("schedule.namePlaceholder")
                     onTextChanged: editDialog.entryName = text
                 }
             }
@@ -246,7 +252,7 @@ Dialog {
                 spacing: 12
                 Label {
                     Layout.preferredWidth: 100
-                    text: "目标配置"
+                    text: Tr.t("schedule.targetProfile")
                     elide: Text.ElideRight
                 }
                 ComboBox {
@@ -270,18 +276,18 @@ Dialog {
                 spacing: 12
                 Label {
                     Layout.preferredWidth: 100
-                    text: "触发类型"
+                    text: Tr.t("schedule.triggerType")
                     elide: Text.ElideRight
                 }
                 RowLayout {
                     spacing: 8
                     Button {
-                        text: "每天"
+                        text: Tr.t("schedule.trigger.daily")
                         highlighted: editDialog.triggerType === "daily"
                         onClicked: editDialog.triggerType = "daily"
                     }
                     Button {
-                        text: "每周"
+                        text: Tr.t("schedule.trigger.weekly")
                         highlighted: editDialog.triggerType === "weekly"
                         onClicked: editDialog.triggerType = "weekly"
                     }
@@ -295,18 +301,18 @@ Dialog {
                 spacing: 12
                 Label {
                     Layout.preferredWidth: 100
-                    text: "星期"
+                    text: Tr.t("schedule.weekday")
                     elide: Text.ElideRight
                 }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
                     Repeater {
-                        model: ["一", "二", "三", "四", "五", "六", "日"]
+                        model: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
                         delegate: CheckDelegate {
                             required property int index
                             required property string modelData
-                            text: "周" + modelData
+                            text: Tr.t("schedule.weekday." + modelData)
                             checked: editDialog.triggerWeekdays.indexOf(index) >= 0
                             onToggled: {
                                 if (checked) {
@@ -332,7 +338,7 @@ Dialog {
                 spacing: 12
                 Label {
                     Layout.preferredWidth: 100
-                    text: "时间"
+                    text: Tr.t("schedule.time")
                     elide: Text.ElideRight
                 }
                 TextField {
@@ -356,11 +362,11 @@ Dialog {
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                 anchors.rightMargin: 24; spacing: 8
                 Button {
-                    text: "取消"
+                    text: Tr.t("ui.cancel")
                     onClicked: editDialog.close()
                 }
                 Button {
-                    text: "确定"
+                    text: Tr.t("ui.ok")
                     highlighted: true
                     enabled: editDialog.entryProfile.length > 0
                              && editDialog.triggerTime.length > 0
@@ -391,7 +397,7 @@ Dialog {
     Dialog {
         id: deleteConfirmDialog
         modal: true
-        title: "确认删除"
+        title: Tr.t("config.deleteTitle")
         width: 360
         closePolicy: Popup.NoAutoClose
         anchors.centerIn: Overlay.overlay
@@ -404,13 +410,13 @@ Dialog {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: "确定要删除定时任务 '" + deleteConfirmDialog.entryName + "' 吗？"
+                text: Tr.tf("schedule.deletePrompt", { name: deleteConfirmDialog.entryName })
             }
             RowLayout {
                 Layout.alignment: Qt.AlignRight
-                Button { text: "取消"; onClicked: deleteConfirmDialog.close() }
+                Button { text: Tr.t("ui.cancel"); onClicked: deleteConfirmDialog.close() }
                 Button {
-                    text: "删除"
+                    text: Tr.t("config.delete")
                     highlighted: true
                     onClicked: {
                         Schedule.removeEntry(deleteConfirmDialog.entryId)

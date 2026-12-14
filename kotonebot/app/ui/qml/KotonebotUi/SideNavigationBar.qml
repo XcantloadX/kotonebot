@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import KotonebotUi 1.0
 
 Rectangle {
     id: root
@@ -51,6 +52,11 @@ Rectangle {
                         source: Shell.iconPath
                         fillMode: Image.PreserveAspectFit
                         smooth: true
+                        // 按显示尺寸的 4 倍解码（62pt 在 200% DPI 下是 124px），
+                        // 再开 mipmap 让缩小采样也走三线性过滤，避免边缘糊。
+                        sourceSize.width: 256
+                        sourceSize.height: 256
+                        mipmap: true
                     }
                 }
 
@@ -70,7 +76,7 @@ Rectangle {
                     Label {
                         Layout.fillWidth: true
                         visible: Shell.version.length > 0
-                        text: "版本 v" + Shell.version
+                        text: Tr.tf("page.about.versionBadge", { version: Shell.version })
                         font.pixelSize: 12
                         color: palette.placeholderText
                         verticalAlignment: Text.AlignVCenter

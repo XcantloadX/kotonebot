@@ -6,7 +6,7 @@ import KotonebotUi.Components 1.0
 
 PageContainer {
     id: root
-    title: "日志"
+    title: Tr.t("page.logs.title")
     property var logBridge
     Component.onCompleted: {
         if (root.logBridge) {
@@ -27,12 +27,12 @@ PageContainer {
     headerActions: RowLayout {
         spacing: 10
         CheckBox {
-            text: "自动换行"
+            text: Tr.t("logs.wrap")
             checked: root.wrapEnabled
             onToggled: root.wrapEnabled = checked
         }
         Button {
-            text: "清除"
+            text: Tr.t("logs.clear")
             onClicked: {
                 logModel.clear()
                 root.pendingText = ""
@@ -41,7 +41,7 @@ PageContainer {
                 logView.maxLineWidth = 0
             }
         }
-        Label { text: "最多 " + root.maxLines + " 行" }
+        Label { text: Tr.tf("logs.maxLines", { count: root.maxLines }) }
     }
 
     ListModel {
@@ -110,7 +110,7 @@ PageContainer {
         GroupBox {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            title: "输出"
+            title: Tr.t("logs.output")
 
             Rectangle {
                 anchors.fill: parent

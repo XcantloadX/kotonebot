@@ -23,7 +23,7 @@ RowLayout {
         id: comboBox
         Layout.fillWidth: true
         enabled: root.enabled && !root.loading
-        model: root.loading ? [{label: "载入中...", value: ""}] : (root.options || [])
+        model: root.loading ? [{label: Tr.t("instancePicker.loading"), value: ""}] : (root.options || [])
         textRole: "label"
         valueRole: "value"
         currentIndex: root.loading ? 0 : root.currentIndex
@@ -38,7 +38,7 @@ RowLayout {
     }
 
     Button {
-        text: root.loading ? "获取中..." : "刷新"
+        text: root.loading ? Tr.t("instancePicker.refreshing") : Tr.t("instancePicker.refresh")
         enabled: root.enabled && !root.loading
         onClicked: root.refreshTriggered()
     }
